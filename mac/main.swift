@@ -6,12 +6,21 @@
 //
 //   ./"What Are We Watching.app"/Contents/MacOS/WhatAreWeWatching --selftest
 // loads the site, waits for the TV, presses SURPRISE ME, prints the pick, exits 0/1.
+//
+//   ./"What Are We Watching.app"/Contents/MacOS/WhatAreWeWatching --pair CODE
+// links this app's MY LIST to the sync service once (the page keeps the code),
+// waits for the first sync, prints the result, exits 0/1.
 import AppKit
 import WebKit
 
 let SITE = URL(string: "https://themaxlong.github.io/WhatAreWeWatchingv503/")!
 let NIGHT = NSColor(srgbRed: 7 / 255, green: 8 / 255, blue: 13 / 255, alpha: 1)
 let SELFTEST = CommandLine.arguments.contains("--selftest")
+let PAIR: String? = {
+    let a = CommandLine.arguments
+    guard let i = a.firstIndex(of: "--pair"), i + 1 < a.count else { return nil }
+    return a[i + 1]
+}()
 
 final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
     var window: NSWindow!
@@ -44,13 +53,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         load()
         if SELFTEST { runSelfTest() }
+        if PAIR != nil { runPair() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
     // the page is cached for 10 minutes by GitHub Pages; revalidate so a new deploy shows on launch
     @objc func load() {
-        web.load(URLRequest(url: SITE, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
+        var url = SITE
+        if let code = PAIR, let paired = URL(string: SITE.absoluteString + "#sync=" + code) { url = paired }
+        web.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
     }
 
     // ── leaving the site opens the browser ──────────────────────────────────
@@ -135,6 +147,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         NSApp.windowsMenu = win
 
         NSApp.mainMenu = main
+    }
+
+    // ── --pair CODE: link MY LIST sync, wait for the first sync, report ─────
+    func runPair() {
+        var tries = 0
+        func poll() {
+            tries += 1
+            web.evaluateJavaScript("[typeof sync === 'object' ? (sync.state || '') : '', document.getElementById('syncStatus') ? document.getElementById('syncStatus').textContent : '']") { result, _ in
+                let r = result as? [Any] ?? []
+                let state = r.first as? String ?? ""
+                let text = r.count > 1 ? (r[1] as? String ?? "") : ""
+                if state == "ok" { print("pair: PASS — \(text)"); exit(0) }
+                if state == "badcode" { print("pair: FAIL — \(text)"); exit(1) }
+                if tries > 60 { print("pair: FAIL — no sync after 30 s (\(state) \(text))"); exit(1) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: poll)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: poll)
     }
 
     // ── --selftest: the app does its one job, end to end ────────────────────
