@@ -118,7 +118,10 @@ document.getElementById("listBtn").addEventListener("click", () => {
 });
 
 // ── MY LIST on CH 03: a second shelf for SURPRISE ME ─────────────────────────
-const myPool = () => myList.filter(isOut).map(asFilm);
+// WATCHED (owner 2026-12-01): a saved title keeps its place and its star, gains the day it was
+// watched, and leaves what is still to watch (SURPRISE ME's shelf, the counts)
+const toWatch = () => myList.filter(i => !i.watched);
+const myPool = () => toWatch().filter(isOut).map(asFilm);
 
 function setShelf(mine) {
   poolSource = mine ? myPool : null;
@@ -134,9 +137,9 @@ document.getElementById("shelf").addEventListener("click", e => {
 });
 
 function refreshListChips() {
-  const out = myList.filter(isOut).length;
-  document.getElementById("myListChip").innerHTML = `My list <span class="n">· ${out} out${myList.length > out ? " / " + myList.length : ""}</span>`;
-  document.getElementById("soonMineChip").innerHTML = `My list <span class="n">· ${myList.length}</span>`;
+  const left = toWatch(), out = left.filter(isOut).length;
+  document.getElementById("myListChip").innerHTML = `My list <span class="n">· ${out} out${left.length > out ? " / " + left.length : ""}</span>`;
+  document.getElementById("soonMineChip").innerHTML = `My list <span class="n">· ${left.length}</span>`;
 }
 
 function toggleStar(i) {
@@ -157,7 +160,7 @@ function refreshSaved(items) {
   let changed = false;
   for (const [id, e] of Object.entries(entries)) {
     const f = byId.get(id);
-    if (e && !e.del && f) { e.item = Object.assign({}, f, { id }); changed = true; }
+    if (e && !e.del && f) { e.item = Object.assign({}, f, { id }, e.item && e.item.watched ? { watched: e.item.watched } : {}); changed = true; }
   }
   if (changed) saveEntries();
 }
@@ -332,11 +335,24 @@ function matches(i) {
 function soonItems() {
   const byDate = (a, b) => a.date.localeCompare(b.date) || (b.weight || 50) - (a.weight || 50);
   // MY LIST is everything saved: TYPE / WHERE / WHEN never hide a saved title, only FIND narrows it
-  if (soon.kind === "mine") return myList.filter(found).sort(byDate);
+  if (soon.kind === "mine") return myList.filter(found).sort((a, b) =>
+    !!a.watched - !!b.watched || (a.watched ? b.watched.localeCompare(a.watched) : byDate(a, b)));
   if (!soon.data) return [];
   const t = todayIso(), limit = addDaysIso(t, soon.range);
   return soon.data.items.filter(i => i.date >= t && i.date <= limit
     && (soon.kind === "all" || i.kind === soon.kind) && matches(i));
+}
+
+function toggleWatched(i) {
+  const id = itemId(i), e = entries[id];
+  if (!e || e.del || !e.item) return;
+  const item = Object.assign({}, e.item);
+  if (item.watched) delete item.watched; else item.watched = todayIso();
+  entries[id] = { t: Date.now(), del: false, item };   // a change of mind: newest wins on every device
+  saveEntries();
+  refreshListChips();
+  if (poolSource) updateCount(false);
+  syncSoon();
 }
 
 function weekLabel(iso) {
@@ -356,7 +372,10 @@ function renderSoon() {
   const mine = soon.kind === "mine";
   document.querySelector(".soon-title").textContent = mine ? "My list" : "Coming soon";
   const asof = document.getElementById("soonAsof");
-  if (mine) asof.textContent = myList.length + " saved · " + myList.filter(isOut).length + " out now";
+  if (mine) {
+    const seen = myList.length - toWatch().length;
+    asof.textContent = myList.length + " saved · " + toWatch().filter(isOut).length + " out now" + (seen ? " · " + seen + " watched" : "");
+  }
   else if (soon.asofText) asof.textContent = soon.asofText;
   if (!mine && soon.state !== "ready") {
     list.innerHTML = `<div class="soon-empty">${soon.state === "failed" ? "No signal from the listings. Try again in a minute." : "Tuning in…"}</div>`;
@@ -368,7 +387,7 @@ function renderSoon() {
   document.getElementById("countLine").textContent = mine ? n + " on my list" : n + " coming up";
   tv("count", n);
   tv("guide", shown.slice(0, 60).map(i => ({
-    when: i.date === todayIso() ? "TODAY" : isOut(i) ? "OUT" : shortDate(i.date),
+    when: mine && i.watched ? "SEEN" : i.date === todayIso() ? "TODAY" : isOut(i) ? "OUT" : shortDate(i.date),
     title: i.title + (seasonOf(i) ? " S" + i.season : ""),
     where: i.where, star: onList(i),
   })), "ready", mine ? "MY LIST" : "COMING SOON");
@@ -378,14 +397,15 @@ function renderSoon() {
   }
   let html = "", wk = null;
   shown.forEach((i, idx) => {
-    const w = weekLabel(i.date);
+    const w = mine && i.watched ? "Watched" : weekLabel(i.date);
     if (w !== wk) { html += `<h3 class="soon-week">${esc(w)}</h3>`; wk = w; }
     const d = new Date(i.date + "T12:00:00");
     const s = seasonOf(i);
     const tags = [`<span class="tag">${esc(i.where)}</span>`];
     const hot = i.tag === "REVIVAL" || i.tag === "NEW SERIES" || i.big;
     tags.push(`<span class="tag${hot ? " hot" : ""}">${esc(i.big ? "Big studio" : i.tag)}${s ? " · S" + s : ""}</span>`);
-    if (mine && isOut(i)) tags.push(`<span class="tag out">Out now</span>`);
+    if (mine && i.watched) tags.push(`<span class="tag out">Watched ${esc(shortDate(i.watched))}</span>`);
+    else if (mine && isOut(i)) tags.push(`<span class="tag out">Out now</span>`);
     if (i.gap) tags.push(`<span class="tag">Last aired ${esc(i.gap.lastAired)}</span>`);
     const meta = i.kind === "movie"
       ? [i.director && "Dir. " + i.director, i.cast].filter(Boolean).join(" · ")
@@ -401,7 +421,10 @@ function renderSoon() {
         ${meta ? `<div class="soon-meta">${esc(meta)}</div>` : ""}
         ${blurb ? `<p class="soon-blurb">${esc(blurb)}${i.url ? ` <a class="soon-link" href="${esc(i.url)}" target="_blank" rel="noopener">More →</a>` : ""}</p>` : ""}
       </div>
-      <button class="star" type="button" data-star="${idx}" aria-pressed="${star}" aria-label="${star ? "Remove from" : "Save to"} my list">${star ? "★" : "☆"}</button>
+      <div class="row-keys">
+        <button class="star" type="button" data-star="${idx}" aria-pressed="${star}" aria-label="${star ? "Remove from" : "Save to"} my list">${star ? "★" : "☆"}</button>
+        ${mine ? `<button class="star watch" type="button" data-watch="${idx}" aria-pressed="${!!i.watched}" aria-label="${i.watched ? "Not watched yet: " : "Watched: "}${esc(i.title)}" title="${i.watched ? "Watched" : "Mark watched"}">✓</button>` : ""}
+      </div>
     </div>`;
   });
   list.innerHTML = html;
@@ -423,6 +446,8 @@ function preview(i) {
 }
 
 document.getElementById("soonList").addEventListener("click", e => {
+  const watch = e.target.closest("[data-watch]");
+  if (watch) { const i = shown[+watch.dataset.watch]; if (i) { toggleWatched(i); renderSoon(); } return; }
   const star = e.target.closest("[data-star]");
   if (star) {
     const i = shown[+star.dataset.star]; if (!i) return;

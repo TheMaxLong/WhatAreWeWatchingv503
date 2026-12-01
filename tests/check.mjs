@@ -222,6 +222,16 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("#soonList .soon-row").length === 2, null, { timeout: 5000 }).catch(() => {});
   ok((await page.locator("#soonList .soon-row").count()) === 2, "a reload on #mylist opens straight on the list");
   await page.waitForLoadState("networkidle").catch(() => {});   // the reload's list + sync calls settle before the lists below are faked
+  // WATCHED: a tick keeps the title, moves it under WATCHED, and takes it out of SURPRISE ME's pool
+  await page.locator("#soonList [data-watch]").first().click();
+  ok((await page.locator('#soonList [data-watch][aria-pressed="true"]').count()) === 1, "a WATCHED tick marks one saved title");
+  ok((await page.locator("#soonList .soon-row").count()) === 2, "…which stays on the list");
+  ok(/watched/i.test(await page.locator("#soonList .soon-week").last().textContent()), "…under a WATCHED heading at the bottom");
+  ok(await page.evaluate(() => myList.filter(i => i.watched).length === 1), "…with the day it was watched saved (it syncs with the list)");
+  ok(/1 watched/.test(await page.textContent("#soonAsof")), "the list says how many are watched");
+  ok(/1 out/.test(await page.textContent("#myListChip")), "SURPRISE ME's MY LIST shelf drops the watched title");
+  await page.locator('#soonList [data-watch][aria-pressed="true"]').click();
+  ok((await page.locator('#soonList [data-watch][aria-pressed="true"]').count()) === 0 && /2 out/.test(await page.textContent("#myListChip")), "untick puts it back to watch");
   await page.evaluate(() => document.querySelector('[data-soon="tag"] [data-v="REVIVAL"]').click());
   await page.click("#ch3Btn");
   ok(!(await page.locator(".rewind").count()), "no BE KIND REWIND sticker over the summary");
