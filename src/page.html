@@ -231,6 +231,11 @@
   body.ch4 .ch3-only, body:not(.ch4) .ch4-only { display: none; }
   body.ch4 .card { display: none; }
   #myListChip .n, #soonMineChip .n { opacity: .8; }
+  .sync-row { display: flex; gap: 8px; align-items: stretch; }
+  .sync-row .actor-input { flex: 1 1 auto; }
+  .sync-row .actor-input:disabled { opacity: .75; }
+  .directory .sync-row .key { border-radius: 3px; background: var(--blue); border: 1px solid rgba(255,255,255,.2); box-shadow: none; color: #eef2ff; flex: 0 0 auto; }
+  .sync-status { margin-top: 8px; font-weight: 700; font-stretch: 80%; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(238,242,255,.75); line-height: 1.4; }
 
   /* the CH 04 list: a printed new-releases sheet in the same clamshell as the sleeve */
   .soon {
@@ -506,6 +511,14 @@
       <div class="actor-row">
         <input class="actor-input" id="soonFind" type="search" aria-label="Find a title, actor, director or genre" placeholder="title, actor, director, genre" autocomplete="off" spellcheck="false">
       </div>
+    </div>
+    <div class="group soon-more sync-group">
+      <h2 class="plaque">My list sync</h2>
+      <div class="sync-row">
+        <input class="actor-input" id="syncCode" aria-label="Sync code" placeholder="sync code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="key" id="syncBtn" type="button">Link</button>
+      </div>
+      <p class="sync-status" id="syncStatus" aria-live="polite"></p>
     </div>
     <p class="tagline ch4-only soon-more" id="soonCredit">LISTINGS · TVMAZE · WIKIPEDIA</p>
     <div class="group ch3-only">

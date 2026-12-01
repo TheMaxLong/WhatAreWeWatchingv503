@@ -181,10 +181,9 @@ try {
   // a saved title already out joins the MY LIST shelf on CH 03 (the list is replaced
   // with one known title: the starred row above may itself be out today)
   await page.evaluate(() => {
-    const l = [];
-    l.push({ id: "movie|Test Released Film|", kind: "movie", title: "Test Released Film", date: "2020-01-01",
-      where: "THEATERS", tag: "THEATERS", blurb: "A test film that is already out.", cast: "Ann Actor, Bob Actor" });
-    localStorage.setItem("waww.mylist", JSON.stringify(l));
+    const item = { id: "movie|Test Released Film|", kind: "movie", title: "Test Released Film", date: "2020-01-01",
+      where: "THEATERS", tag: "THEATERS", blurb: "A test film that is already out.", cast: "Ann Actor, Bob Actor" };
+    localStorage.setItem("waww.mylist.v2", JSON.stringify({ [item.id]: { t: Date.now(), del: false, item } }));
   });
   await page.reload({ waitUntil: "load" });
   ok(await page.evaluate(() => document.body.classList.contains("ch4")), "a reload on #ch4 opens on CH 04");
@@ -198,7 +197,8 @@ try {
   ok(/Ann Actor/.test(await page.textContent("#cardCast")), "its sleeve carries the saved details");
   await page.click('#shelf [data-shelf="store"]');
   ok(/films match/.test(await page.textContent("#countLine")), "WHOLE STORE puts the library back");
-  await page.evaluate(() => localStorage.removeItem("waww.mylist"));
+  ok(/This device only/i.test(await page.textContent("#syncStatus")), "with no sync code, MY LIST says it stays on this device");
+  await page.evaluate(() => { localStorage.removeItem("waww.mylist.v2"); localStorage.removeItem("waww.mylist"); });
 
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await ctx.close();

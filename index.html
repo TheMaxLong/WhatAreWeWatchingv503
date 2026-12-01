@@ -232,6 +232,11 @@
   body.ch4 .ch3-only, body:not(.ch4) .ch4-only { display: none; }
   body.ch4 .card { display: none; }
   #myListChip .n, #soonMineChip .n { opacity: .8; }
+  .sync-row { display: flex; gap: 8px; align-items: stretch; }
+  .sync-row .actor-input { flex: 1 1 auto; }
+  .sync-row .actor-input:disabled { opacity: .75; }
+  .directory .sync-row .key { border-radius: 3px; background: var(--blue); border: 1px solid rgba(255,255,255,.2); box-shadow: none; color: #eef2ff; flex: 0 0 auto; }
+  .sync-status { margin-top: 8px; font-weight: 700; font-stretch: 80%; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(238,242,255,.75); line-height: 1.4; }
 
   /* the CH 04 list: a printed new-releases sheet in the same clamshell as the sleeve */
   .soon {
@@ -507,6 +512,14 @@
       <div class="actor-row">
         <input class="actor-input" id="soonFind" type="search" aria-label="Find a title, actor, director or genre" placeholder="title, actor, director, genre" autocomplete="off" spellcheck="false">
       </div>
+    </div>
+    <div class="group soon-more sync-group">
+      <h2 class="plaque">My list sync</h2>
+      <div class="sync-row">
+        <input class="actor-input" id="syncCode" aria-label="Sync code" placeholder="sync code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="key" id="syncBtn" type="button">Link</button>
+      </div>
+      <p class="sync-status" id="syncStatus" aria-live="polite"></p>
     </div>
     <p class="tagline ch4-only soon-more" id="soonCredit">LISTINGS · TVMAZE · WIKIPEDIA</p>
     <div class="group ch3-only">
@@ -2018,7 +2031,15 @@ updateCount(false);
 // SURPRISE ME can pick from. The curated FILMS library is never touched.
 
 const SOON_URL = "https://themaxlong.github.io/WhatsComingSoon/data/upcoming.json";
-const LIST_KEY = "waww.mylist";
+const LIST_KEY = "waww.mylist";          // v1: a plain array, read once to migrate
+const ENTRY_KEY = "waww.mylist.v2";      // { id: { t, del, item } } — what syncs
+const SYNC_KEY = "waww.sync";            // { code, at, state }
+// MY LIST sync (owner 2026-12-01: phone ↔ Mac; "out of whack sometimes… okay").
+// Vercel project waww-sync, source in TheMaxLong/WhatsComingSoon sync/. Local first:
+// a star saves here at once and syncs when the service answers. Calls happen on open,
+// on coming back to the front, on reconnect and after a star — never on a timer
+// (~10/day ≈ 300/month, free on Vercel Hobby).
+const SYNC_URL = "https://waww-sync.vercel.app/api/sync";
 const PLATFORMS = ["NETFLIX", "PRIME VIDEO", "APPLE TV", "HULU", "DISNEY+", "HBO", "PARAMOUNT+", "PEACOCK", "THEATERS"];
 const PREVIEW_MS = 12000;   // a previewed title holds the tube this long, then the listings return
 
@@ -2026,11 +2047,31 @@ const soon = { kind: "all", tag: new Set(), where: new Set(), range: 31, q: "", 
 let currentChannel = 3;
 let previewTimer = 0;
 
-const listStore = {
-  get() { try { const v = JSON.parse(localStorage.getItem(LIST_KEY)); return Array.isArray(v) ? v : []; } catch (e) { return []; } },
-  set(v) { try { localStorage.setItem(LIST_KEY, JSON.stringify(v)); } catch (e) { /* not remembered, still works this visit */ } },
-};
-let myList = listStore.get();
+const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* not remembered, still works this visit */ } };
+
+let entries = readJSON(ENTRY_KEY, null);
+if (!entries || typeof entries !== "object") {
+  entries = {};
+  const now = Date.now();
+  for (const i of readJSON(LIST_KEY, [])) if (i && i.id) entries[i.id] = { t: now, del: false, item: i };
+  writeJSON(ENTRY_KEY, entries);
+}
+let myList = [];
+function rebuildList() {
+  myList = Object.entries(entries).filter(([, e]) => e && !e.del && e.item).map(([id, e]) => Object.assign({}, e.item, { id }));
+}
+function saveEntries() { writeJSON(ENTRY_KEY, entries); rebuildList(); }
+rebuildList();
+// same rule as the service (sync/lib/merge.js): newest t wins per id; a removal is an entry
+function mergeEntries(a, b) {
+  const out = Object.assign({}, a || {});
+  for (const [id, e] of Object.entries(b || {})) {
+    if (!e || typeof e.t !== "number") continue;
+    if (!out[id] || e.t > out[id].t) out[id] = { t: e.t, del: !!e.del, item: e.del ? null : (e.item || null) };
+  }
+  return out;
+}
 
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const todayIso = () => new Date().toLocaleDateString("en-CA");
@@ -2081,20 +2122,89 @@ function refreshListChips() {
 
 function toggleStar(i) {
   const id = itemId(i);
-  if (myList.some(m => m.id === id)) myList = myList.filter(m => m.id !== id);
-  else myList.push(Object.assign({}, i, { id }));
-  listStore.set(myList);
+  entries[id] = onList(i)
+    ? { t: Date.now(), del: true, item: null }
+    : { t: Date.now(), del: false, item: Object.assign({}, i, { id }) };
+  saveEntries();
   refreshListChips();
   if (poolSource) updateCount(false);
+  syncSoon();
 }
 
 // fresh listings carry moved dates and new posters: keep saved copies current
+// (the entry's time is left alone: this is a data refresh, not a change of mind)
 function refreshSaved(items) {
   const byId = new Map(items.map(i => [itemId(i), i]));
   let changed = false;
-  myList = myList.map(m => { const f = byId.get(m.id); if (!f) return m; changed = true; return Object.assign({}, f, { id: m.id }); });
-  if (changed) listStore.set(myList);
+  for (const [id, e] of Object.entries(entries)) {
+    const f = byId.get(id);
+    if (e && !e.del && f) { e.item = Object.assign({}, f, { id }); changed = true; }
+  }
+  if (changed) saveEntries();
 }
+
+// ── sync ─────────────────────────────────────────────────────────────────────
+let sync = readJSON(SYNC_KEY, {});
+let syncing = false, syncAgain = false, syncTimer = 0;
+function afterListChange() {
+  refreshListChips();
+  if (poolSource) updateCount(false);
+  if (currentChannel === 4) renderSoon();
+}
+function syncSoon(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms == null ? 800 : ms); }
+async function syncNow() {
+  if (!sync.code) { showSync(); return; }
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; showSync("Syncing…");
+  try {
+    const r = await fetch(SYNC_URL, {
+      method: "POST", cache: "no-store",
+      headers: { "Content-Type": "application/json", "X-Sync-Code": sync.code },
+      body: JSON.stringify({ entries }),
+    });
+    if (r.status === 401) sync.state = "badcode";
+    else if (!r.ok) throw new Error("sync " + r.status);
+    else {
+      const d = await r.json();
+      entries = mergeEntries(entries, d.entries); saveEntries();
+      sync.state = "ok"; sync.at = Date.now();
+      afterListChange();
+    }
+  } catch (e) { sync.state = "offline"; }
+  writeJSON(SYNC_KEY, sync);
+  syncing = false; showSync();
+  if (syncAgain) { syncAgain = false; syncNow(); }
+}
+function showSync(text) {
+  const status = document.getElementById("syncStatus");
+  const input = document.getElementById("syncCode");
+  const btn = document.getElementById("syncBtn");
+  const linked = !!sync.code;
+  input.disabled = linked;
+  if (linked) input.value = sync.code.slice(0, 4) + "-••••-••••";
+  btn.textContent = linked ? "Unpair" : "Link";
+  if (text) { status.textContent = text; return; }
+  const at = sync.at ? new Date(sync.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  status.textContent = !linked ? "This device only. Enter the sync code to share my list across devices."
+    : sync.state === "badcode" ? "That code didn't match. Unpair and try again."
+    : sync.state === "offline" ? "Offline. Saved here; syncs when the service answers."
+    : sync.state === "ok" ? "Synced " + at : "Linked";
+}
+function setCode(code) {
+  sync = { code: String(code || "").trim().toUpperCase() };
+  writeJSON(SYNC_KEY, sync);
+  syncNow();
+}
+document.getElementById("syncBtn").addEventListener("click", () => {
+  if (sync.code) { sync = {}; writeJSON(SYNC_KEY, sync); document.getElementById("syncCode").value = ""; showSync(); return; }
+  const v = document.getElementById("syncCode").value.trim();
+  if (v) setCode(v);
+});
+document.getElementById("syncCode").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !sync.code && e.target.value.trim()) setCode(e.target.value);
+});
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncSoon(0); });
+window.addEventListener("online", () => syncSoon(0));
 
 // ── CH 04 listings ───────────────────────────────────────────────────────────
 function loadSoon() {
@@ -2302,10 +2412,18 @@ surprise.addEventListener("click", () => {
 });
 
 refreshListChips();
+// a pairing link (…/#sync=CODE) links this device once, then leaves the address bar
+if (location.hash.startsWith("#sync=")) {
+  const code = decodeURIComponent(location.hash.slice(6));
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* file:// */ }
+  sync = { code: code.trim().toUpperCase() }; writeJSON(SYNC_KEY, sync);
+}
+showSync();
 // the scene script (window.TV) runs after this one: open on CH 04 once it is there
 window.addEventListener("DOMContentLoaded", () => {
   if (location.hash === "#ch4") setChannel(4);
   else if (myList.length) loadSoon();   // keep saved dates current for MY LIST
+  syncNow();
 });
 
 </script>
