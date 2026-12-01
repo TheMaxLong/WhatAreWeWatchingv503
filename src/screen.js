@@ -69,7 +69,7 @@ export function createScreen(filmCount) {
   const s = {
     mode: "idle",           // idle | film | nosignal | empty | guide
     channel: 3,             // 3 = tonight's pick, 4 = COMING SOON listings
-    guide: [], guidePage: 0, guideState: "loading",   // CH 04 rows; loading | ready | failed
+    guide: [], guidePage: 0, guideState: "loading", guideTitle: "COMING SOON",   // CH 04 rows; loading | ready | failed
     film: null, note: null, query: "",
     poster: null,           // HTMLImageElement once loaded
     playingSince: 0,        // performance.now() at the cut
@@ -208,7 +208,7 @@ export function createScreen(filmCount) {
     cx.fillStyle = VCR_BLUE; cx.fillRect(0, 70, W, 96);
     cx.fillStyle = "#ffe14d"; cx.fillRect(0, 166, W, 4);
     cx.textAlign = "left"; cx.font = `76px ${FONT_OSD}`; cx.fillStyle = OSD_WHITE;
-    cx.fillText("COMING SOON", 92, 142);
+    cx.fillText(s.guideTitle || "COMING SOON", 92, 142);
     const pages = guidePages(), page = s.guidePage % pages;
     if (s.guide.length) {
       cx.textAlign = "right"; cx.font = `40px ${FONT_OSD}`; cx.fillStyle = "#ffe14d";

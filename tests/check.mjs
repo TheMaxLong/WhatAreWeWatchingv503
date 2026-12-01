@@ -206,6 +206,24 @@ try {
   ok(await page.evaluate(t => myList.some(i => i.kind === "film" && i.title === t), storeFilm), "…and it is on MY LIST");
   await page.click("#myListChip");
   ok(/2 on my list out now/.test(await page.textContent("#countLine")), "a store film counts as out straight away");
+  // SEE MY LIST: the whole list, from CH 03, with nothing hidden by the CH 04 filters
+  await page.evaluate(() => document.querySelector('[data-soon="tag"] [data-v="REVIVAL"]').click());   // a stale TYPE filter
+  await page.click("#seeListBtn");
+  ok(await page.evaluate(() => document.body.classList.contains("ch4")), "SEE MY LIST opens the list (on CH 04)");
+  ok((await page.locator("#soonList .soon-row").count()) === 2, "…showing every saved title, filters or not");
+  ok(/my list/i.test(await page.textContent(".soon-title")) && /2 on my list/.test(await page.textContent("#countLine")), "…under a MY LIST heading with its count");
+  ok(await page.evaluate(() => location.hash === "#mylist"), "…at #mylist");
+  ok(/2 saved · 2 out now/.test(await page.textContent("#soonAsof")), "…with how many are saved and out");
+  await page.click('[data-soon="kind"] [data-v="all"]');
+  ok(/Updated/.test(await page.textContent("#soonAsof")) && /coming soon/i.test(await page.textContent(".soon-title")), "ALL puts the listings heading back");
+  ok(await page.evaluate(() => location.hash === "#ch4"), "…at #ch4");
+  await page.click('[data-soon="kind"] [data-v="mine"]');
+  await page.reload({ waitUntil: "load" });
+  await page.waitForFunction(() => document.querySelectorAll("#soonList .soon-row").length === 2, null, { timeout: 5000 }).catch(() => {});
+  ok((await page.locator("#soonList .soon-row").count()) === 2, "a reload on #mylist opens straight on the list");
+  await page.waitForLoadState("networkidle").catch(() => {});   // the reload's list + sync calls settle before the lists below are faked
+  await page.evaluate(() => document.querySelector('[data-soon="tag"] [data-v="REVIVAL"]').click());
+  await page.click("#ch3Btn");
   ok(!(await page.locator(".rewind").count()), "no BE KIND REWIND sticker over the summary");
   await page.click('#shelf [data-shelf="store"]');
   ok(/films match/.test(await page.textContent("#countLine")), "WHOLE STORE puts the library back");

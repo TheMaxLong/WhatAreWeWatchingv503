@@ -227,8 +227,8 @@ const TV = {
     S.channel = n === 4 ? 4 : 3; guideTicking(S.channel === 4);
   },
   // the CH 04 rows: [{ when, title, where, star }]; state = loading | ready | failed
-  guide(rows, state) {
-    S.guide = rows || []; S.guideState = state || "ready";
+  guide(rows, state, title) {
+    S.guide = rows || []; S.guideState = state || "ready"; S.guideTitle = title || "COMING SOON";
     if (S.guidePage >= screen.guidePages()) S.guidePage = 0;
     if (S.mode === "guide" && !S.tuning) { repaint(); wake(); }
   },

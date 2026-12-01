@@ -308,28 +308,31 @@ function loadSoon() {
       const present = new Set(d.items.map(i => (i.where.startsWith("HBO") ? "HBO" : i.where)));
       document.getElementById("soonWhere").innerHTML = PLATFORMS.filter(p => present.has(p))
         .map(p => `<button class="chip" type="button" data-v="${esc(p)}" aria-pressed="false">${esc(p)}</button>`).join("");
-      document.getElementById("soonAsof").textContent = (soon.saved ? "Offline copy · " : "") + "Updated " + shortDate(d.asOf) + " · through " + shortDate(d.through);
+      soon.asofText = (soon.saved ? "Offline copy · " : "") + "Updated " + shortDate(d.asOf) + " · through " + shortDate(d.through);
       renderSoon();
     })
     .catch(e => { console.warn(e); soon.state = "failed"; renderSoon(); });
 }
 
+// FIND: every word somewhere in the title's details
+function found(i) {
+  if (!soon.q) return true;
+  const hay = [i.title, i.cast, i.director, i.genres, i.company, i.where, i.blurb, i.type].join(" ").toLowerCase();
+  return soon.q.split(/\s+/).every(w => hay.includes(w));
+}
 function matches(i) {
   const t = soon.tag;
   const typeTags = [...t].filter(x => x !== "SCRIPTED");
   if (typeTags.length && !typeTags.some(x => x === i.tag || (x === "BIG" && i.big))) return false;
   if (t.has("SCRIPTED") && i.kind === "series" && !/Scripted|Animation/.test(i.type || "")) return false;
   if (soon.where.size && ![...soon.where].some(w => i.where === w || (w === "HBO" && i.where.startsWith("HBO")))) return false;
-  if (soon.q) {
-    const hay = [i.title, i.cast, i.director, i.genres, i.company, i.where, i.blurb, i.type].join(" ").toLowerCase();
-    if (!soon.q.split(/\s+/).every(w => hay.includes(w))) return false;
-  }
-  return true;
+  return found(i);
 }
 
 function soonItems() {
   const byDate = (a, b) => a.date.localeCompare(b.date) || (b.weight || 50) - (a.weight || 50);
-  if (soon.kind === "mine") return myList.filter(matches).sort(byDate);
+  // MY LIST is everything saved: TYPE / WHERE / WHEN never hide a saved title, only FIND narrows it
+  if (soon.kind === "mine") return myList.filter(found).sort(byDate);
   if (!soon.data) return [];
   const t = todayIso(), limit = addDaysIso(t, soon.range);
   return soon.data.items.filter(i => i.date >= t && i.date <= limit
@@ -351,6 +354,10 @@ function renderSoon() {
   if (currentChannel !== 4) return;   // CH 03 owns the count window and the tube
   const list = document.getElementById("soonList");
   const mine = soon.kind === "mine";
+  document.querySelector(".soon-title").textContent = mine ? "My list" : "Coming soon";
+  const asof = document.getElementById("soonAsof");
+  if (mine) asof.textContent = myList.length + " saved · " + myList.filter(isOut).length + " out now";
+  else if (soon.asofText) asof.textContent = soon.asofText;
   if (!mine && soon.state !== "ready") {
     list.innerHTML = `<div class="soon-empty">${soon.state === "failed" ? "No signal from the listings. Try again in a minute." : "Tuning in…"}</div>`;
     tv("guide", [], soon.state === "failed" ? "failed" : "loading");
@@ -364,9 +371,9 @@ function renderSoon() {
     when: i.date === todayIso() ? "TODAY" : isOut(i) ? "OUT" : shortDate(i.date),
     title: i.title + (seasonOf(i) ? " S" + i.season : ""),
     where: i.where, star: onList(i),
-  })), "ready");
+  })), "ready", mine ? "MY LIST" : "COMING SOON");
   if (!n) {
-    list.innerHTML = `<div class="soon-empty">${mine ? "Nothing saved yet. Star a title to keep it." : "Nothing matches. Widen “When” or clear a filter."}</div>`;
+    list.innerHTML = `<div class="soon-empty">${mine ? (myList.length ? "Nothing on my list matches that." : "Nothing saved yet. Star a title here, or Add to my list on a tape's sleeve.") :"Nothing matches. Widen “When” or clear a filter."}</div>`;
     return;
   }
   let html = "", wk = null;
@@ -444,6 +451,7 @@ document.querySelectorAll(".directory [data-soon]").forEach(row => {
       row.querySelectorAll("button[data-v]").forEach(x => { x.classList.toggle("active", x === b); x.setAttribute("aria-pressed", String(x === b)); });
       soon[group] = group === "range" ? +v : v;
     }
+    if (group === "kind") setHash();
     renderSoon(); refreshFiltersBtn();
   });
 });
@@ -471,11 +479,25 @@ function setChannel(n) {
   document.getElementById("soon").hidden = !four;
   document.getElementById("card").classList.remove("show", "tuning");   // the tube and the sleeve change together
   clearTimeout(previewTimer);
-  try { history.replaceState(null, "", four ? "#ch4" : location.pathname + location.search); } catch (e) { /* file:// */ }
+  setHash();
   tv("channel", currentChannel);
   if (four) { loadSoon(); renderSoon(); }
   else updateCount(false);
 }
+// the address says where you are: #ch4 for the listings, #mylist for the list (a bookmark opens it)
+function setHash() {
+  const h = currentChannel !== 4 ? location.pathname + location.search : soon.kind === "mine" ? "#mylist" : "#ch4";
+  try { history.replaceState(null, "", h); } catch (e) { /* file:// */ }
+}
+// SEE MY LIST: everything saved, from either channel
+function showMyList() {
+  if (currentChannel !== 4) setChannel(4);
+  document.querySelector('.directory [data-soon="kind"] [data-v="mine"]').click();
+}
+document.getElementById("seeListBtn").addEventListener("click", () => {
+  showMyList();
+  document.getElementById("soon").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+});
 document.querySelector(".channels").addEventListener("click", e => {
   const b = e.target.closest("[data-ch]"); if (!b) return;
   const n = +b.dataset.ch;
@@ -508,7 +530,8 @@ if (location.hash.startsWith("#sync=")) {
 showSync();
 // the scene script (window.TV) runs after this one: open on CH 04 once it is there
 window.addEventListener("DOMContentLoaded", () => {
-  if (location.hash === "#ch4") setChannel(4);
+  if (location.hash === "#mylist") showMyList();
+  else if (location.hash === "#ch4") setChannel(4);
   else if (myList.length) loadSoon();   // keep saved dates current for MY LIST
   syncNow();
   loadLists();
