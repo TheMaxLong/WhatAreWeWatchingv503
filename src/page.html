@@ -184,19 +184,14 @@
     background: linear-gradient(115deg, rgba(255,255,255,0) 34%, rgba(255,255,255,.07) 45%, rgba(255,255,255,0) 56%); }
   .card.tuning .sleeve-body { opacity: 0; transform: translateY(8px); filter: blur(2px); }
   .card-top { position: relative; }
-  .rewind { position: absolute; top: -4px; right: -4px; z-index: 2; width: 66px; height: 66px; border-radius: 50%;
-    display: grid; place-items: center; text-align: center; transform: rotate(9deg);
-    background: radial-gradient(circle at 35% 30%, #ff4a52, var(--red) 60%, #a4121c);
-    box-shadow: 0 4px 10px -3px rgba(0,0,0,.7), inset 0 0 0 2px rgba(255,255,255,.75);
-    color: #fff; font-weight: 900; font-stretch: 75%; font-size: 10.5px; line-height: 1.05; letter-spacing: .05em; pointer-events: none; }
   .card-main { display: flex; gap: 18px; align-items: flex-start; }
   .card-poster { width: 132px; flex-shrink: 0; display: block; border-radius: 3px; background: #1a1b22;
     box-shadow: 0 10px 22px -8px rgba(0,0,0,.9), 0 0 0 1px rgba(255,255,255,.1); aspect-ratio: 2 / 3; object-fit: cover; }
   .card-poster.hidden { display: none; }
   .card-body { flex: 1; min-width: 0; }
-  .card-head { flex: 1; min-width: 0; padding-right: 58px; }
+  .card-head { flex: 1; min-width: 0; }
   .actor-note { font-weight: 800; font-stretch: 80%; font-size: 13px; line-height: 1.3; letter-spacing: .06em; text-transform: uppercase;
-    color: var(--yellow); margin-bottom: 10px; padding-right: 64px; }
+    color: var(--yellow); margin-bottom: 10px; }
   .card-title { font-weight: 900; font-stretch: 68%; font-size: clamp(32px, 2.9vw, 50px); line-height: .94; text-transform: uppercase;
     letter-spacing: -0.005em; color: var(--paper); overflow-wrap: break-word; text-wrap: balance; }
   .card-year { font-weight: 700; font-stretch: 75%; font-size: 16px; line-height: 1.3; letter-spacing: .06em; text-transform: uppercase;
@@ -220,6 +215,10 @@
     font-weight: 900; font-stretch: 105%; font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
   }
   .btn-watch .icon { width: 16px; height: 16px; }
+  .card-watch { display: flex; flex-wrap: wrap; gap: 10px; }
+  .btn-list { min-height: 44px; padding: 0 16px; border-radius: 3px; background: var(--blue); border: 1px solid rgba(255,255,255,.2);
+    color: #eef2ff; font-weight: 800; font-stretch: 85%; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
+  .btn-list[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--blue-deep); }
 
   /* ── channels: CH 03 tonight's pick, CH 04 COMING SOON (owner 2026-12-01) ──
      The TV's channel keys, printed flat like the sign board: blue, yellow when chosen. */
@@ -264,6 +263,7 @@
     padding: 10px 0; border-bottom: 1px solid var(--sleeve-line); }
   .soon-date { font-weight: 800; font-stretch: 75%; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper-3); line-height: 1.2; }
   .soon-date b { display: block; font-size: 22px; font-weight: 900; color: var(--paper); line-height: 1; }
+  .soon-date b.yr { font-size: 16px; }
   .soon-thumb { width: 40px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; background: #121319; box-shadow: 0 0 0 1px rgba(255,255,255,.1); display: block; }
   .soon-name { display: block; width: 100%; text-align: left; font-weight: 900; font-stretch: 70%; font-size: 19px; line-height: 1.05; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; }
   .soon-tags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 5px; }
@@ -394,7 +394,6 @@
     .card-head { padding-right: 0; }
     .card-poster { width: 92px; }
     .card-title { font-size: clamp(26px, 7.6vw, 34px); hyphens: auto; }
-    .rewind { width: 50px; height: 50px; font-size: 8.5px; top: 104px; right: auto; left: 58px; }   /* on the box art's lower corner, clear of the title */
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -443,7 +442,6 @@
       <div class="actor-note" id="actorNote" style="display:none"></div>
       <div class="card-main">
         <div class="card-top">
-          <div class="rewind" aria-hidden="true">BE KIND<br>PLEASE<br>REWIND</div>
           <img class="card-poster hidden" id="cardPoster" alt="" crossorigin="anonymous">
           <div class="card-head">
             <h2 class="card-title" id="cardTitle"></h2>
@@ -455,7 +453,7 @@
           <div class="card-tags" id="cardTags"></div>
           <div class="card-cast" id="cardCast"></div>
           <div class="card-streaming" id="cardStreaming"></div>
-          <div class="card-watch" id="cardWatch"><a class="btn-watch" id="watchLink" href="#" target="_blank" rel="noopener">Where to watch<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h11.6l-4.3-4.3 1.4-1.4L20.4 12l-6.7 6.7-1.4-1.4 4.3-4.3H5z"/></svg></a></div>
+          <div class="card-watch" id="cardWatch"><button class="btn-list" id="listBtn" type="button" aria-pressed="false">☆ Add to my list</button><a class="btn-watch" id="watchLink" href="#" target="_blank" rel="noopener">Where to watch<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h11.6l-4.3-4.3 1.4-1.4L20.4 12l-6.7 6.7-1.4-1.4 4.3-4.3H5z"/></svg></a></div>
         </div>
       </div>
     </div>

@@ -196,6 +196,17 @@ try {
   await page.getByRole("button", { name: /surprise me/i }).click();
   ok(!!(await waitForFilmTitle(page, new Set(["Test Released Film"]))), "SURPRISE ME on MY LIST picks the released saved title");
   ok(/Ann Actor/.test(await page.textContent("#cardCast")), "its sleeve carries the saved details");
+  // a film from the store goes on MY LIST from its sleeve
+  await page.click('#shelf [data-shelf="store"]');
+  await page.getByRole("button", { name: /surprise me/i }).click();
+  const storeFilm = await waitForFilmTitle(page, TITLES);
+  ok(/Add to my list/i.test(await page.textContent("#listBtn")), "the sleeve offers ADD TO MY LIST");
+  await page.click("#listBtn");
+  ok((await page.getAttribute("#listBtn", "aria-pressed")) === "true" && /On my list/i.test(await page.textContent("#listBtn")), `ADD TO MY LIST saves the film (${storeFilm})`);
+  ok(await page.evaluate(t => myList.some(i => i.kind === "film" && i.title === t), storeFilm), "…and it is on MY LIST");
+  await page.click("#myListChip");
+  ok(/2 on my list out now/.test(await page.textContent("#countLine")), "a store film counts as out straight away");
+  ok(!(await page.locator(".rewind").count()), "no BE KIND REWIND sticker over the summary");
   await page.click('#shelf [data-shelf="store"]');
   ok(/films match/.test(await page.textContent("#countLine")), "WHOLE STORE puts the library back");
   ok(/Max's list/.test(await page.textContent("#syncStatus")), "every device starts on Max's list, no code to type");

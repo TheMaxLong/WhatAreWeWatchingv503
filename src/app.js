@@ -155,6 +155,7 @@ function showFilm(film, note) {
   }
   document.getElementById("watchLink").href = "https://www.justwatch.com/us/search?q=" + encodeURIComponent(film.t + " " + (film.year || film.y));
   document.getElementById("cardWatch").style.display = "block";
+  if (typeof onShowFilm === "function") onShowFilm(film);   // soon.js: the sleeve's MY LIST key
 
   // The sleeve turns over while the TV is between channels, and settles when the picture lands
   const card = document.getElementById("card");

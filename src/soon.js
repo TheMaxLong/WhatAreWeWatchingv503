@@ -62,7 +62,8 @@ function mergeEntries(a, b) {
 const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const todayIso = () => new Date().toLocaleDateString("en-CA");
 const addDaysIso = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("en-CA"); };
-const itemId = i => i.kind + "|" + i.title + "|" + (i.season == null ? "" : i.season);   // not the date: dates slip
+// not the date: dates slip. Store films carry their year (titles repeat across remakes).
+const itemId = i => i.id || (i.kind + "|" + i.title + "|" + (i.kind === "film" ? i.year : (i.season == null ? "" : i.season)));
 const isOut = i => i.date <= todayIso();
 const onList = i => myList.some(m => m.id === itemId(i));
 const shortDate = iso => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "2-digit" }).toUpperCase();
@@ -72,17 +73,49 @@ const seasonOf = i => (i.kind === "series" && i.season > 1 && i.season < 1900 ? 
 function asFilm(i) {
   const s = seasonOf(i);
   const genres = i.genres ? i.genres.split(", ").filter(Boolean) : [];
+  const fromStore = i.kind === "film";
   return {
     t: s ? `${i.title}: Season ${s}` : i.title,
     y: +i.date.slice(0, 4),
     d: i.director || "",
-    g: [i.where, ...genres].slice(0, 3),
+    g: fromStore ? genres : [i.where, ...genres].slice(0, 3),
     cast: i.cast ? i.cast.split(", ").filter(Boolean) : [],
     desc: i.blurb || "",
-    img: i.img || null,
+    p: i.p || null,                 // a store film's poster: resolved by the page (online or the Mac's offline copy)
+    img: i.p ? null : (i.img || null),
     year: i.date.slice(0, 4),
+    listId: i.id || itemId(i),
   };
 }
+
+// a film from the store as a MY LIST entry (out since its year, so it is always pickable)
+const POSTER_BASE = "https://image.tmdb.org/t/p/w342";
+function filmAsItem(f) {
+  return {
+    kind: "film", title: f.t, date: f.y + "-01-01", where: "THE STORE", tag: "FROM THE STORE",
+    director: f.d || "", cast: (f.cast || []).join(", "), genres: (f.g || []).join(", "),
+    blurb: f.desc || "", p: f.p || null, img: f.p ? POSTER_BASE + f.p : null, year: f.y,
+  };
+}
+
+// the sleeve's ADD TO MY LIST key: follows whatever tape is showing
+let sleeveFilm = null;
+function sleeveItem(f) {
+  if (f.listId) return myList.find(m => m.id === f.listId) || Object.assign(filmAsItem(f), { id: f.listId });
+  return filmAsItem(f);
+}
+function refreshListBtn() {
+  const btn = document.getElementById("listBtn");
+  const on = !!sleeveFilm && onList(sleeveItem(sleeveFilm));
+  btn.setAttribute("aria-pressed", String(on));
+  btn.textContent = on ? "★ On my list" : "☆ Add to my list";
+}
+function onShowFilm(f) { sleeveFilm = f; refreshListBtn(); }
+document.getElementById("listBtn").addEventListener("click", () => {
+  if (!sleeveFilm) return;
+  toggleStar(sleeveItem(sleeveFilm));
+  refreshListBtn();
+});
 
 // ── MY LIST on CH 03: a second shelf for SURPRISE ME ─────────────────────────
 const myPool = () => myList.filter(isOut).map(asFilm);
@@ -134,6 +167,7 @@ let lists = readJSON(LISTS_KEY, DEFAULT_LISTS);
 let syncing = false, syncAgain = false, syncTimer = 0;
 function afterListChange() {
   refreshListChips();
+  refreshListBtn();
   if (poolSource) updateCount(false);
   if (currentChannel === 4) renderSoon();
 }
@@ -313,7 +347,7 @@ function renderSoon() {
     const blurb = (i.blurb || "").length > 220 ? i.blurb.slice(0, 219).replace(/\s+\S*$/, "") + "…" : (i.blurb || "");
     const star = onList(i);
     html += `<div class="soon-row">
-      <div class="soon-date"><b>${d.getDate()}</b>${esc(d.toLocaleDateString("en-US", { month: "short" }))} ${esc(d.toLocaleDateString("en-US", { weekday: "short" }))}</div>
+      <div class="soon-date">${i.kind === "film" ? `<b class="yr">${esc(i.year)}</b>Store` : `<b>${d.getDate()}</b>${esc(d.toLocaleDateString("en-US", { month: "short" }))} ${esc(d.toLocaleDateString("en-US", { weekday: "short" }))}`}</div>
       ${i.img ? `<img class="soon-thumb" loading="lazy" alt="" src="${esc(i.img)}" onerror="this.style.visibility='hidden'">` : `<div class="soon-thumb"></div>`}
       <div>
         <button class="soon-name" type="button" data-i="${idx}" aria-label="Show ${esc(i.title)} on the TV">${esc(i.title)}</button>
