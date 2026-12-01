@@ -16,7 +16,8 @@
 import AppKit
 import WebKit
 
-let SITE = URL(string: "https://themaxlong.github.io/WhatAreWeWatchingv503/")!
+// WAWW_SITE overrides the address for tests only (e.g. an unreachable host proves the offline fallback)
+let SITE = URL(string: ProcessInfo.processInfo.environment["WAWW_SITE"] ?? "https://themaxlong.github.io/WhatAreWeWatchingv503/")!
 let NIGHT = NSColor(srgbRed: 7 / 255, green: 8 / 255, blue: 13 / 255, alpha: 1)
 let SELFTEST = CommandLine.arguments.contains("--selftest")
 let OFFLINE = CommandLine.arguments.contains("--offline")      // open the carried copy straight away
@@ -132,7 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func showOffline(_ error: Error) {
-        if SELFTEST && !OFFLINE { print("selftest: FAIL — could not load \(SITE): \(error.localizedDescription)"); exit(1) }
+        if SELFTEST && !OFFLINE && !FileManager.default.fileExists(atPath: SITE_DIR.appendingPathComponent("index.html").path) { print("selftest: FAIL — could not load \(SITE): \(error.localizedDescription)"); exit(1) }
         // no connection: open the copy the app carries, unless that is what just failed
         if !usingLocal && FileManager.default.fileExists(atPath: SITE_DIR.appendingPathComponent("index.html").path) {
             loadLocal(); return
