@@ -335,7 +335,14 @@ Radii follow the object. Print is nearly square: 3px for board buttons, the acto
 - **Actor field:** a flat cream paper label (radius 3px, 44px, 1px label-edge border, no inner shadow), ink text 600 16px, Rental Blue caret. Focus: the global 3px yellow ring.
 
 ### Navigation
-None. The page is one counter; the sign board is the only filter surface.
+Two channel keys above the yellow key, printed flat like the sign board (blue, yellow when chosen): **CH 03 TONIGHT** is the chooser; **CH 04 COMING SOON** is the release listings (owner, 2026-12-01: "channel switch on top of the watch list"). Changing channel is a channel change on the tube: snow with the green CH number, the VHF dial turns a detent. The URL carries `#ch4` so a reload stays put. SURPRISE ME always means tonight: pressed on CH 04 it turns back to CH 03 and picks.
+
+### CH 04 and MY LIST
+- **The tube** is a cable listings channel: COMING SOON on a VCR-blue band, six VT323 rows a page (date in Sticker Yellow, title in OSD white, where in VFD Cyan), a page every 5 s. It mirrors the list's filters. Tapping a title on the list plays it on the tube like a tape for 12 s (poster, date, where), then the listings return.
+- **The sleeve column** becomes the list: the same clamshell, an insert of dated rows grouped by week, each with poster, tags (where, NEW SERIES / RETURNING / REVIVAL / BIG STUDIO), credits, blurb and a flat star key.
+- **The sign board** swaps to SHOW / TYPE / WHERE / WHEN / FIND. On phones TYPE onward folds behind one FILTERS heading row, the same pattern as GENRES.
+- **MY LIST**: a starred title is saved whole in the browser (`waww.mylist`, one device only). Once its date passes it sits on the CH 03 SHELF chip MY LIST, which SURPRISE ME picks from instead of the store. The FILMS library is never touched.
+- **Data**: `https://themaxlong.github.io/WhatsComingSoon/data/upcoming.json`, rebuilt every morning on the Mac (TVmaze + Wikipedia). Loaded only on CH 04, or once on load when MY LIST has titles (to keep their dates current).
 
 ### VFD count window
 A recessed black window (radius 10px, #050807 to #0b1210) with VT323 uppercase in VFD Cyan and a two-layer phosphor glow, aria-live. The same readout is painted on the modelled VCR.

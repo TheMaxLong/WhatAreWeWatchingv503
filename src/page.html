@@ -135,6 +135,7 @@
   .chip.active { background: var(--yellow); border-color: var(--yellow); color: var(--blue-deep); }
   .chip.decade { text-transform: none; }       /* "1970s", not "1970S" */
   .genre-toggle { display: none; }
+  .soon-toggle-group { display: none; }
   .genre-toggle .icon { width: 14px; height: 14px; transition: transform 160ms ease-out; }
   .genre-toggle.is-open .icon { transform: rotate(180deg); }
   .genre-toggle.on { border-color: var(--yellow); color: var(--yellow); }
@@ -213,7 +214,60 @@
   }
   .btn-watch .icon { width: 16px; height: 16px; }
 
+  /* ── channels: CH 03 tonight's pick, CH 04 COMING SOON (owner 2026-12-01) ──
+     The TV's channel keys, printed flat like the sign board: blue, yellow when chosen. */
+  [hidden] { display: none !important; }
+  .playbar { flex-wrap: wrap; }
+  .channels { flex: 1 1 100%; display: flex; gap: 6px; }
+  .chan {
+    flex: 1 1 0; min-height: 40px; padding: 6px 10px; border-radius: 3px;
+    background: var(--blue); border: 1px solid rgba(255,255,255,.2); color: #eef2ff;
+    font-weight: 700; font-stretch: 80%; font-size: 13px; letter-spacing: .08em; text-transform: uppercase;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+    transition: background 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out;
+  }
+  .chan-no { font-weight: 900; }
+  .chan[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--blue-deep); }
+  body.ch4 .ch3-only, body:not(.ch4) .ch4-only { display: none; }
+  body.ch4 .card { display: none; }
+  #myListChip .n, #soonMineChip .n { opacity: .8; }
+
+  /* the CH 04 list: a printed new-releases sheet in the same clamshell as the sleeve */
+  .soon {
+    position: relative; overflow: hidden; border-radius: 12px; padding: 18px 18px 18px 30px;
+    background: #16171b url(assets/clamshell.jpg?v=__ASSET_V__) center / cover;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12), inset 0 0 0 1px rgba(0,0,0,.65), 0 30px 60px -22px rgba(0,0,0,.9);
+  }
+  .soon::before { content: ""; position: absolute; left: 12px; top: 18px; bottom: 18px; width: 3px; border-radius: 2px;
+    background: linear-gradient(90deg, rgba(0,0,0,.7), rgba(255,255,255,.12)); pointer-events: none; }
+  .soon-body { border-radius: 4px; padding: 16px 16px 8px; background: #1b1d27;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 2px 8px rgba(0,0,0,.55); }
+  .soon-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 2px solid var(--yellow); }
+  .soon-title { font-weight: 900; font-stretch: 68%; font-size: 30px; line-height: 1; text-transform: uppercase; color: var(--paper); }
+  .soon-asof { font-weight: 700; font-stretch: 75%; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper-3); }
+  .soon-week { font-weight: 800; font-stretch: 75%; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--yellow);
+    margin: 16px 0 2px; display: flex; align-items: center; gap: 10px; }
+  .soon-week::after { content: ""; flex: 1; height: 1px; background: rgba(255,210,31,.4); }
+  .soon-row { display: grid; grid-template-columns: 46px 40px minmax(0, 1fr) 44px; gap: 10px; align-items: start;
+    padding: 10px 0; border-bottom: 1px solid var(--sleeve-line); }
+  .soon-date { font-weight: 800; font-stretch: 75%; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper-3); line-height: 1.2; }
+  .soon-date b { display: block; font-size: 22px; font-weight: 900; color: var(--paper); line-height: 1; }
+  .soon-thumb { width: 40px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 2px; background: #121319; box-shadow: 0 0 0 1px rgba(255,255,255,.1); display: block; }
+  .soon-name { display: block; width: 100%; text-align: left; font-weight: 900; font-stretch: 70%; font-size: 19px; line-height: 1.05; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; }
+  .soon-tags { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 5px; }
+  .soon-tags .tag { font-size: 10px; padding: 2px 6px 1px; }
+  .soon-tags .tag.hot { border-color: var(--yellow); color: var(--yellow); }
+  .soon-tags .tag.out { background: var(--yellow); border-color: var(--yellow); color: var(--blue-deep); }
+  .soon-meta { font-weight: 600; font-stretch: 75%; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--paper-3); margin-top: 5px; }
+  .soon-blurb { font-stretch: 92%; font-size: 13.5px; line-height: 1.5; color: var(--paper-2); margin-top: 6px; }
+  .soon-link { color: var(--yellow); font-weight: 800; font-stretch: 80%; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; text-decoration: none; }
+  .star { width: 44px; height: 44px; border-radius: 3px; border: 1px solid rgba(255,255,255,.2); background: var(--blue); color: #eef2ff; font-size: 20px; line-height: 1; }
+  .star[aria-pressed="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--blue-deep); }
+  .soon-empty { padding: 26px 0; font-weight: 800; font-stretch: 80%; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--paper-3); }
+
   @media (hover: hover) {
+    .chan:hover, .star:hover { border-color: var(--yellow); }
+    .soon-name:hover { color: var(--yellow); }
     .btn-main:hover { filter: brightness(1.06) saturate(1.05); }
     .chip:hover { border-color: var(--yellow); }
     .chip.active:hover { border-color: var(--yellow); }
@@ -237,6 +291,7 @@
     .tv-slot { grid-area: slot; }
     .playbar { grid-area: play; justify-self: center; width: min(100%, 560px); }
     .card { grid-area: card; align-self: center; max-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+    .soon { grid-area: card; align-self: stretch; max-height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
     .card-main { flex-direction: column; }
     /* poster, then the title at the card's full width: a long title wraps at words, never clips */
     .card-top { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
@@ -279,6 +334,10 @@
     }
     .card-top { display: contents; }
     .card-main { gap: 16px; }
+    /* CH 04 on a stacked screen: the filters sit between the keys and the list */
+    body.ch4 .playbar { order: 1; }
+    body.ch4 .directory { order: 2; }
+    body.ch4 .soon { order: 3; }
     .card-poster { width: 118px; }
   }
   @media (max-width: 620px) {
@@ -289,6 +348,7 @@
     .count { font-size: 19px; white-space: nowrap; }
     .directory { padding: 16px 14px 18px; }
     .plaque-genres { display: none; }
+    body.ch4 .soon-toggle-group { display: block; }
     /* GENRES reads as the same heading row as DECADE and FIRST FILM, and opens the list */
     .chip.genre-toggle { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 44px; margin: 0;
       padding: 0; background: none; border: 0; color: var(--yellow);
@@ -304,7 +364,17 @@
     .actor-input { flex: 1 1 100%; }
     .actor-row .key { flex: 1; }
     #clearBtn { flex: 0 0 56px; }
-    .card { padding: 12px 12px 12px 22px; }
+    .card, .soon { padding: 12px 12px 12px 22px; }
+    .soon::before { left: 8px; top: 12px; bottom: 12px; }
+    .soon-body { padding: 14px 12px 6px; }
+    .chan { font-size: 12px; padding: 6px 6px; gap: 6px; }
+    /* CH 04 filter rows scroll sideways so the list starts near the top */
+    .ch4-only .filter-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+    .ch4-only .filter-row::-webkit-scrollbar { display: none; }
+    .ch4-only .chip { flex: none; }
+    body.ch4 .group + .group { margin-top: 12px; }
+    body.ch4 .directory:not(.filters-open) .soon-more { display: none; }
+    body.ch4 .soon-toggle-group { margin-top: 6px; }
     .card::before { left: 8px; top: 12px; bottom: 12px; }
     .sleeve-body { padding: 18px 14px 18px calc(7.5% + 12px); }
     .card-main { flex-direction: column; }
@@ -341,6 +411,10 @@
   <div class="tv-slot" id="tvSlot" aria-hidden="true"></div>
 
   <section class="playbar" aria-label="Pick a film">
+    <div class="channels" role="group" aria-label="Channel">
+      <button class="chan" id="ch3Btn" type="button" aria-pressed="true" data-ch="3"><span class="chan-no">CH 03</span> Tonight</button>
+      <button class="chan" id="ch4Btn" type="button" aria-pressed="false" data-ch="4"><span class="chan-no">CH 04</span> Coming soon</button>
+    </div>
     <button class="btn-main" id="surpriseBtn" type="button">
       <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.5v17a1 1 0 0 0 1.52.85l13.2-8.5a1 1 0 0 0 0-1.7L7.52 2.65A1 1 0 0 0 6 3.5z"/></svg>
       Surprise me
@@ -375,17 +449,75 @@
     </div>
   </article>
 
+  <section class="soon" id="soon" aria-label="Coming soon" hidden>
+    <div class="soon-body">
+      <div class="soon-head"><h2 class="soon-title">Coming soon</h2><span class="soon-asof" id="soonAsof"></span></div>
+      <div id="soonList" aria-live="polite"></div>
+    </div>
+  </section>
+
   <section class="directory" aria-label="Filters">
-    <div class="group">
+    <div class="group ch3-only">
+      <h2 class="plaque">Shelf</h2>
+      <div class="filter-row" id="shelf">
+        <button class="chip active" type="button" data-shelf="store" aria-pressed="true">Whole store</button>
+        <button class="chip" type="button" data-shelf="mine" aria-pressed="false" id="myListChip">My list</button>
+      </div>
+    </div>
+    <div class="group ch4-only">
+      <h2 class="plaque">Show</h2>
+      <div class="filter-row" data-soon="kind">
+        <button class="chip active" type="button" data-v="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" data-v="movie" aria-pressed="false">Movies</button>
+        <button class="chip" type="button" data-v="series" aria-pressed="false">Series</button>
+        <button class="chip" type="button" data-v="mine" aria-pressed="false" id="soonMineChip">My list</button>
+      </div>
+    </div>
+    <div class="group ch4-only soon-toggle-group">
+      <button class="chip genre-toggle" id="soonFiltersBtn" type="button" aria-expanded="false"><span class="label">FILTERS</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.3 8.3 12 15l6.7-6.7 1.4 1.4L12 17.8 3.9 9.7z"/></svg></button>
+    </div>
+    <div class="group ch4-only soon-more">
+      <h2 class="plaque">Type</h2>
+      <div class="filter-row" data-soon="tag" data-multi>
+        <button class="chip" type="button" data-v="THEATERS" aria-pressed="false">Theaters</button>
+        <button class="chip" type="button" data-v="BIG" aria-pressed="false">Big studio</button>
+        <button class="chip" type="button" data-v="STREAMING" aria-pressed="false">Streaming film</button>
+        <button class="chip" type="button" data-v="NEW SERIES" aria-pressed="false">New series</button>
+        <button class="chip" type="button" data-v="RETURNING" aria-pressed="false">Returning</button>
+        <button class="chip" type="button" data-v="REVIVAL" aria-pressed="false">Revival</button>
+        <button class="chip" type="button" data-v="SCRIPTED" aria-pressed="false">Scripted only</button>
+      </div>
+    </div>
+    <div class="group ch4-only soon-more">
+      <h2 class="plaque">Where</h2>
+      <div class="filter-row" data-soon="where" data-multi id="soonWhere"></div>
+    </div>
+    <div class="group ch4-only soon-more">
+      <h2 class="plaque">When</h2>
+      <div class="filter-row" data-soon="range">
+        <button class="chip" type="button" data-v="14" aria-pressed="false">2 weeks</button>
+        <button class="chip active" type="button" data-v="31" aria-pressed="true">Month</button>
+        <button class="chip" type="button" data-v="92" aria-pressed="false">3 months</button>
+        <button class="chip" type="button" data-v="999" aria-pressed="false">Everything</button>
+      </div>
+    </div>
+    <div class="group ch4-only soon-more">
+      <h2 class="plaque">Find</h2>
+      <div class="actor-row">
+        <input class="actor-input" id="soonFind" type="search" aria-label="Find a title, actor, director or genre" placeholder="title, actor, director, genre" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+    <p class="tagline ch4-only soon-more" id="soonCredit">LISTINGS · TVMAZE · WIKIPEDIA</p>
+    <div class="group ch3-only">
       <h2 class="plaque plaque-genres">Genres</h2>
       <button class="chip genre-toggle" id="genreToggle" type="button" aria-expanded="false" aria-controls="genres"><span class="label">GENRES</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.3 8.3 12 15l6.7-6.7 1.4 1.4L12 17.8 3.9 9.7z"/></svg></button>
       <div class="filter-row" id="genres"></div>
     </div>
-    <div class="group">
+    <div class="group ch3-only">
       <h2 class="plaque">Decade</h2>
       <div class="filter-row" id="decades"></div>
     </div>
-    <div class="group">
+    <div class="group ch3-only">
       <h2 class="plaque">First film</h2>
       <div class="actor-row">
         <input class="actor-input" id="actorInput" aria-label="Actor name" placeholder="actor name → their first film in the list" autocomplete="off" spellcheck="false">
@@ -393,7 +525,7 @@
         <button class="key" id="clearBtn" type="button" aria-label="Clear actor search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/></svg></button>
       </div>
     </div>
-    <p class="tagline">CLASSICS · CULT · DOCS · FRINGE · SPACE · <span class="nb"><span id="total"></span> FILMS</span></p>
+    <p class="tagline ch3-only">CLASSICS · CULT · DOCS · FRINGE · SPACE · <span class="nb"><span id="total"></span> FILMS</span></p>
   </section>
 </main>
 

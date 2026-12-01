@@ -67,7 +67,9 @@ export function createScreen(filmCount) {
   const vx = vfd.getContext("2d");
 
   const s = {
-    mode: "idle",           // idle | film | nosignal | empty
+    mode: "idle",           // idle | film | nosignal | empty | guide
+    channel: 3,             // 3 = tonight's pick, 4 = COMING SOON listings
+    guide: [], guidePage: 0, guideState: "loading",   // CH 04 rows; loading | ready | failed
     film: null, note: null, query: "",
     poster: null,           // HTMLImageElement once loaded
     playingSince: 0,        // performance.now() at the cut
@@ -192,8 +194,60 @@ export function createScreen(filmCount) {
     cx.fillText("NO TAPES MATCH — LOOSEN A FILTER", W / 2, 440);
   }
 
+  // CH 04: a cable listings channel. Six rows a page; scene.js turns the page.
+  const GUIDE_ROWS = 6;
+  function guidePages() { return Math.max(1, Math.ceil(s.guide.length / GUIDE_ROWS)); }
+  function paintGuide() {
+    cx.fillStyle = "#0a1a78";
+    cx.fillRect(0, 0, W, H);
+    const g = cx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "rgba(255,255,255,0.05)"); g.addColorStop(1, "rgba(0,0,40,0.22)");
+    cx.fillStyle = g; cx.fillRect(0, 0, W, H);
+    cx.textBaseline = "alphabetic";
+    // header band
+    cx.fillStyle = VCR_BLUE; cx.fillRect(0, 70, W, 96);
+    cx.fillStyle = "#ffe14d"; cx.fillRect(0, 166, W, 4);
+    cx.textAlign = "left"; cx.font = `76px ${FONT_OSD}`; cx.fillStyle = OSD_WHITE;
+    cx.fillText("COMING SOON", 92, 142);
+    const pages = guidePages(), page = s.guidePage % pages;
+    if (s.guide.length) {
+      cx.textAlign = "right"; cx.font = `40px ${FONT_OSD}`; cx.fillStyle = "#ffe14d";
+      cx.fillText(`${page + 1}/${pages}`, W - 92, 136);
+    }
+    if (!s.guide.length) {
+      cx.textAlign = "center"; cx.font = `64px ${FONT_OSD}`; cx.fillStyle = OSD_WHITE;
+      const msg = s.guideState === "loading" ? "TUNING IN…" : s.guideState === "failed" ? "NO SIGNAL FROM THE LISTINGS" : "NOTHING SCHEDULED";
+      cx.fillText(msg, W / 2, 420);
+      if (s.guideState === "ready") {
+        cx.font = `40px ${FONT_OSD}`; cx.fillStyle = "#ffe14d";
+        cx.fillText("LOOSEN A FILTER", W / 2, 480);
+      }
+      return;
+    }
+    const rows = s.guide.slice(page * GUIDE_ROWS, page * GUIDE_ROWS + GUIDE_ROWS);
+    const top = 188, rh = 76;
+    rows.forEach((r, i) => {
+      const y = top + i * rh;
+      cx.fillStyle = i % 2 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.16)";
+      cx.fillRect(60, y, W - 120, rh - 6);
+      const base = y + rh / 2 + 14;
+      cx.textAlign = "left"; cx.font = `42px ${FONT_OSD}`; cx.fillStyle = "#ffe14d";
+      cx.fillText(r.when, 84, base);
+      cx.textAlign = "right"; cx.font = `34px ${FONT_OSD}`; cx.fillStyle = "#5ff5d9";
+      cx.fillText(r.where, W - 84, base, 230);
+      const tx = 232, maxW = W - 84 - 240 - tx;
+      cx.textAlign = "left"; cx.fillStyle = r.star ? "#ffe14d" : OSD_WHITE;
+      let size = 48, text = (r.star ? "★ " : "") + r.title.toUpperCase();
+      cx.font = `${size}px ${FONT_OSD}`;
+      while (cx.measureText(text).width > maxW && size > 34) { size -= 2; cx.font = `${size}px ${FONT_OSD}`; }
+      while (cx.measureText(text).width > maxW && text.length > 4) text = text.slice(0, -2) + "…";
+      cx.fillText(text, tx, base);
+    });
+  }
+
   function paintContent() {
-    if (s.mode === "film" && s.film) paintFilm();
+    if (s.mode === "guide") paintGuide();
+    else if (s.mode === "film" && s.film) paintFilm();
     else if (s.mode === "nosignal") paintNoSignal();
     else if (s.mode === "empty") paintEmpty();
     else paintIdle();
@@ -204,7 +258,7 @@ export function createScreen(filmCount) {
     ox.clearRect(0, 0, W, H);
     const blinkOn = reduced || Math.floor(now / 600) % 2 === 0;   // < 1 blink/s
     if (s.tuning) {
-      osdText(ox, "CH 03", W - 86, 58, 104, CH_GREEN, "right");
+      osdText(ox, `CH 0${s.channel}`, W - 86, 58, 104, CH_GREEN, "right");
     } else if (s.mode === "idle" || s.mode === "nosignal" || s.mode === "empty") {
       ox.fillStyle = OSD_WHITE;
       ox.strokeStyle = "rgba(0,0,0,0.85)"; ox.lineWidth = 5;
@@ -249,13 +303,13 @@ export function createScreen(filmCount) {
     }
     vx.textAlign = "right";
     vx.font = `48px ${FONT_OSD}`;
-    vx.fillText(s.tuning ? "CH03" : String(s.count).padStart(4, " "), 492, 66);
+    vx.fillText(s.tuning ? `CH0${s.channel}` : String(s.count).padStart(4, " "), 492, 66);
     vx.shadowBlur = 0;
   }
 
   return {
     content, osd, vfd, state: s,
-    paintContent, paintOsd, paintVfd,
+    paintContent, paintOsd, paintVfd, guidePages,
     size: { W, H },
   };
 }

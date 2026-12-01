@@ -131,15 +131,30 @@ function endChange() {
 }
 
 function loadPoster(film) {
-  if (!film.p) return Promise.resolve(null);
+  // library films carry a TMDB path (p); MY LIST / COMING SOON titles carry a full URL (img)
+  const src = film.img || (film.p ? "https://image.tmdb.org/t/p/w342" + film.p : null);
+  if (!src) return Promise.resolve(null);
   return new Promise(res => {
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => res(img);
     img.onerror = () => res(null);
-    img.src = "https://image.tmdb.org/t/p/w342" + film.p;
+    img.src = src;
   });
 }
+
+// CH 04 turns its listings page on a timer, only while the guide is on screen
+const GUIDE_PAGE_MS = 5000;
+let guideTimer = 0;
+function guideTicking(on) {
+  clearInterval(guideTimer);
+  if (!on) return;
+  guideTimer = setInterval(() => {
+    if (S.mode !== "guide" || S.tuning || document.hidden || screen.guidePages() < 2) return;
+    S.guidePage++; repaint(); wake();
+  }, GUIDE_PAGE_MS);
+}
+const restMode = () => (S.channel === 4 ? "guide" : "idle");
 
 const TV = {
   play(film, note) {
@@ -191,8 +206,31 @@ const TV = {
   },
   idle() {
     playToken++; clearTimeout(cutTimer);
-    S.mode = "idle"; S.film = null; S.tuning = false; fx.noise = 0;
+    S.mode = restMode(); S.film = null; S.tuning = false; fx.noise = 0;
     repaint(); wake();
+  },
+  // turn the dial: 3 = tonight's pick, 4 = COMING SOON listings
+  channel(n) {
+    playToken++; clearTimeout(cutTimer);
+    S.channel = n === 4 ? 4 : 3;
+    beginChange();
+    if (S.channel === 3) fx.knobTarget += Math.PI / 3;   // back down a detent, not on round the dial
+    return new Promise(resolve => {
+      cutTimer = setTimeout(() => {
+        S.mode = restMode(); S.film = null; S.guidePage = 0;
+        repaint(); endChange(); guideTicking(S.channel === 4); resolve();
+      }, REDUCED.matches ? 160 : STATIC_MS);
+    });
+  },
+  // set the channel without changing it on screen (the next play() shows the change)
+  tune(n) {
+    S.channel = n === 4 ? 4 : 3; guideTicking(S.channel === 4);
+  },
+  // the CH 04 rows: [{ when, title, where, star }]; state = loading | ready | failed
+  guide(rows, state) {
+    S.guide = rows || []; S.guideState = state || "ready";
+    if (S.guidePage >= screen.guidePages()) S.guidePage = 0;
+    if (S.mode === "guide" && !S.tuning) { repaint(); wake(); }
   },
   osd(text) {
     S.message = text; S.messageUntil = performance.now() + 2600; wake();

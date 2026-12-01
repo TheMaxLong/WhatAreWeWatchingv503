@@ -164,6 +164,42 @@ try {
   ok((await page.inputValue("#actorInput")) === "", "clear empties the actor box");
   ok(!(await page.evaluate(() => document.getElementById("card").classList.contains("show"))), "clear hides the card");
 
+  // ── CH 04: COMING SOON, and MY LIST (2026-12-01) ─────────────────────────
+  // The listings load from the live COMING SOON data, so this part needs the network.
+  await page.click("#ch4Btn");
+  await page.waitForFunction(() => document.querySelectorAll("#soonList .soon-row").length > 0, null, { timeout: 15000 }).catch(() => {});
+  const rows = await page.locator("#soonList .soon-row").count();
+  ok(rows > 0, `CH 04 lists coming titles (${rows})`);
+  ok(await page.isVisible("#soon") && !(await page.isVisible("#genres")) && !(await page.isVisible("#card")),
+     "CH 04 swaps the sleeve and the film filters for the listings");
+  ok(/coming up/.test(await page.textContent("#countLine")), "the count window says how many are coming up");
+  ok((await page.getAttribute("#ch4Btn", "aria-pressed")) === "true", "the CH 04 key shows as chosen");
+  await page.locator("#soonList .star").first().click();
+  ok((await page.locator("#soonList .star").first().getAttribute("aria-pressed")) === "true", "a star saves the title");
+  await page.click('[data-soon="kind"] [data-v="mine"]');
+  ok((await page.locator("#soonList .soon-row").count()) === 1, "the MY LIST view shows the saved title");
+  // a saved title already out joins the MY LIST shelf on CH 03 (the list is replaced
+  // with one known title: the starred row above may itself be out today)
+  await page.evaluate(() => {
+    const l = [];
+    l.push({ id: "movie|Test Released Film|", kind: "movie", title: "Test Released Film", date: "2020-01-01",
+      where: "THEATERS", tag: "THEATERS", blurb: "A test film that is already out.", cast: "Ann Actor, Bob Actor" });
+    localStorage.setItem("waww.mylist", JSON.stringify(l));
+  });
+  await page.reload({ waitUntil: "load" });
+  ok(await page.evaluate(() => document.body.classList.contains("ch4")), "a reload on #ch4 opens on CH 04");
+  await page.getByRole("button", { name: /surprise me/i }).click();
+  ok(!!(await waitForFilmTitle(page, TITLES)), "SURPRISE ME from CH 04 turns back to CH 03 and picks a film");
+  ok(!(await page.evaluate(() => document.body.classList.contains("ch4"))), "…and the CH 03 controls are back");
+  await page.click("#myListChip");
+  ok(/1 on my list out now/.test(await page.textContent("#countLine")), "the MY LIST shelf counts only titles already out");
+  await page.getByRole("button", { name: /surprise me/i }).click();
+  ok(!!(await waitForFilmTitle(page, new Set(["Test Released Film"]))), "SURPRISE ME on MY LIST picks the released saved title");
+  ok(/Ann Actor/.test(await page.textContent("#cardCast")), "its sleeve carries the saved details");
+  await page.click('#shelf [data-shelf="store"]');
+  ok(/films match/.test(await page.textContent("#countLine")), "WHOLE STORE puts the library back");
+  await page.evaluate(() => localStorage.removeItem("waww.mylist"));
+
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));
   await ctx.close();
 

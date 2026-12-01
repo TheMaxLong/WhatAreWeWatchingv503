@@ -14,7 +14,7 @@ import crypto from "node:crypto";
 
 const read = p => fs.readFileSync(new URL(p, import.meta.url), "utf8");
 const films = read("./src/films.js");
-const app = read("./src/app.js");
+const app = read("./src/app.js") + read("./src/soon.js");   // soon.js: CH 04 + MY LIST, same script
 const page = read("./src/page.html");
 
 // content hash of the Blender outputs, so a re-bake busts the browser cache

@@ -29,3 +29,8 @@ theatrical, but the pick, the filters and the facts must stay one glance away.
   (`tests/check.mjs` hashes it).
 - Streaming availability is shown only for entries a live check verified; the
   STREAMING table stays empty until then. Nothing from memory.
+
+**CH 04 COMING SOON + MY LIST (owner, 2026-12-01):** a second channel lists
+upcoming theatrical and streaming movies and series premieres (new, returning,
+revivals) for six months, from the COMING SOON data. Starred titles become a
+MY LIST shelf that SURPRISE ME can pick from once they are out.

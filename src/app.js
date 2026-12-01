@@ -10,6 +10,8 @@ const ALL_GENRES = [...new Set(FILMS.flatMap(f => f.g))].sort();
 const DECADES = ["1970s","1980s","1990s","2000s","2010s","2020s"];
 
 let activeGenres = new Set();
+// MY LIST (soon.js) swaps the pool: a function returning film-shaped titles, or null for the store
+let poolSource = null;
 let activeDecades = new Set();
 let currentActorFilter = null;
 let actorFirstFilm = null;
@@ -86,6 +88,7 @@ function decadeOf(y) {
 }
 
 function getPool() {
+  if (poolSource) return poolSource();
   return FILMS.filter(f => {
     if (activeGenres.size > 0 && !f.g.some(g => activeGenres.has(g))) return false;
     if (activeDecades.size > 0 && !activeDecades.has(decadeOf(f.y))) return false;
@@ -94,6 +97,7 @@ function getPool() {
 }
 
 function filterLabel() {
+  if (poolSource) return "MY LIST";
   const parts = [...activeGenres, ...activeDecades];
   if (!parts.length) return "WHOLE STORE";
   return parts.length > 3 ? parts.slice(0, 3).join(" · ") + " +" + (parts.length - 3) : parts.join(" · ");
@@ -101,7 +105,7 @@ function filterLabel() {
 
 function updateCount(announce) {
   const n = getPool().length;
-  document.getElementById("countLine").textContent = n + " films match your filters";
+  document.getElementById("countLine").textContent = poolSource ? n + " on my list out now" : n + " films match your filters";
   tv("count", n);
   if (announce) tv("osd", filterLabel().toUpperCase() + "  " + n + (n === 1 ? " TAPE" : " TAPES"));
 }
@@ -132,22 +136,24 @@ function showFilm(film, note) {
   film.g.forEach(g => { const t = document.createElement("div"); t.className = "tag"; t.textContent = g; tagsEl.appendChild(t); });
   const castEl = document.getElementById("cardCast");
   castEl.innerHTML = "";
-  const lead = document.createElement("span"); lead.className = "billing-lead"; lead.textContent = "Starring ";
-  const names = document.createElement("span"); names.textContent = film.cast.join(" · ");
-  castEl.append(lead, names);
+  if (film.cast && film.cast.length) {
+    const lead = document.createElement("span"); lead.className = "billing-lead"; lead.textContent = "Starring ";
+    const names = document.createElement("span"); names.textContent = film.cast.join(" · ");
+    castEl.append(lead, names);
+  }
   const streamingKey = film.t + "|" + film.y;
   renderStreaming(STREAMING[streamingKey] || null);
   const poster = document.getElementById("cardPoster");
-  if (film.p) {
+  if (film.p || film.img) {
     poster.onerror = function () { poster.classList.add("hidden"); };
-    poster.src = "https://image.tmdb.org/t/p/w342" + film.p;
+    poster.src = film.img || "https://image.tmdb.org/t/p/w342" + film.p;
     poster.alt = film.t + " poster";
     poster.classList.remove("hidden");
   } else {
     poster.removeAttribute("src");
     poster.classList.add("hidden");
   }
-  document.getElementById("watchLink").href = "https://www.justwatch.com/us/search?q=" + encodeURIComponent(film.t + " " + film.y);
+  document.getElementById("watchLink").href = "https://www.justwatch.com/us/search?q=" + encodeURIComponent(film.t + " " + (film.year || film.y));
   document.getElementById("cardWatch").style.display = "block";
 
   // The sleeve turns over while the TV is between channels, and settles when the picture lands
@@ -166,7 +172,7 @@ function pick() {
   const pool = getPool();
   if (!pool.length) {
     // no browser modal: the TV and the count line both say it
-    document.getElementById("countLine").textContent = "No films match those filters — loosen one";
+    document.getElementById("countLine").textContent = poolSource ? "Nothing on my list is out yet" : "No films match those filters — loosen one";
     tv("empty");
     return;
   }
