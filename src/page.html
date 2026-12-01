@@ -231,7 +231,7 @@
   body.ch4 .ch3-only, body:not(.ch4) .ch4-only { display: none; }
   body.ch4 .card { display: none; }
   #myListChip .n, #soonMineChip .n { opacity: .8; }
-  .sync-row { display: flex; gap: 8px; align-items: stretch; }
+  .sync-row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
   .sync-row .actor-input { flex: 1 1 auto; }
   .sync-row .actor-input:disabled { opacity: .75; }
   .directory .sync-row .key { border-radius: 3px; background: var(--blue); border: 1px solid rgba(255,255,255,.2); box-shadow: none; color: #eef2ff; flex: 0 0 auto; }
@@ -514,9 +514,10 @@
     </div>
     <div class="group soon-more sync-group">
       <h2 class="plaque">My list sync</h2>
-      <div class="sync-row">
-        <input class="actor-input" id="syncCode" aria-label="Sync code" placeholder="sync code" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button class="key" id="syncBtn" type="button">Link</button>
+      <div class="filter-row" id="syncLists"></div>
+      <div class="sync-row" id="syncAddRow" hidden>
+        <input class="actor-input" id="syncNewName" aria-label="New list name" placeholder="name the new list" autocomplete="off" spellcheck="false" maxlength="40">
+        <button class="key" id="syncAddBtn" type="button">Add</button>
       </div>
       <p class="sync-status" id="syncStatus" aria-live="polite"></p>
     </div>

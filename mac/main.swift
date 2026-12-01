@@ -2,7 +2,10 @@
 //
 // A window onto the live site, so the app and the website are always the same
 // build. Links that leave the site (WHERE TO WATCH) open in the default browser.
-// Offline, it says so and offers Retry.
+// Offline, it opens the copy it carries (Resources/site, built by mac/offline.mjs:
+// the page, the 3D set, fonts, every poster, the last COMING SOON listings), served
+// at waww://app/ — so the whole store works with no connection (owner 2026-12-01).
+// View > Reload tries the live site again.
 //
 //   ./"What Are We Watching.app"/Contents/MacOS/WhatAreWeWatching --selftest
 // loads the site, waits for the TV, presses SURPRISE ME, prints the pick, exits 0/1.
@@ -16,6 +19,32 @@ import WebKit
 let SITE = URL(string: "https://themaxlong.github.io/WhatAreWeWatchingv503/")!
 let NIGHT = NSColor(srgbRed: 7 / 255, green: 8 / 255, blue: 13 / 255, alpha: 1)
 let SELFTEST = CommandLine.arguments.contains("--selftest")
+let OFFLINE = CommandLine.arguments.contains("--offline")      // open the carried copy straight away
+let LOCAL = URL(string: "waww://app/index.html")!
+let SITE_DIR = Bundle.main.resourceURL!.appendingPathComponent("site")
+
+// serves Resources/site at waww://app/ so the page's fetch() calls (the 3D set, listings) work
+final class BundleSite: NSObject, WKURLSchemeHandler {
+    let types = ["html": "text/html; charset=utf-8", "js": "text/javascript", "css": "text/css",
+                 "json": "application/json", "jpg": "image/jpeg", "png": "image/png",
+                 "glb": "model/gltf-binary", "woff2": "font/woff2"]
+    func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
+        guard let url = task.request.url else { return }
+        let rel = (url.path.isEmpty || url.path == "/") ? "index.html" : String(url.path.dropFirst())
+        let root = SITE_DIR.standardizedFileURL
+        let file = root.appendingPathComponent(rel).standardizedFileURL
+        guard file.path.hasPrefix(root.path + "/"), let data = try? Data(contentsOf: file) else {
+            task.didReceive(HTTPURLResponse(url: url, statusCode: 404, httpVersion: "HTTP/1.1", headerFields: [:])!)
+            task.didFinish(); return
+        }
+        let type = types[file.pathExtension.lowercased()] ?? "application/octet-stream"
+        task.didReceive(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
+                                        headerFields: ["Content-Type": type, "Content-Length": "\(data.count)"])!)
+        task.didReceive(data)
+        task.didFinish()
+    }
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+}
 let PAIR: String? = {
     let a = CommandLine.arguments
     guard let i = a.firstIndex(of: "--pair"), i + 1 < a.count else { return nil }
@@ -31,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
 
         let config = WKWebViewConfiguration()
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.setURLSchemeHandler(BundleSite(), forURLScheme: "waww")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
         web.uiDelegate = self
@@ -59,10 +89,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { true }
 
     // the page is cached for 10 minutes by GitHub Pages; revalidate so a new deploy shows on launch
+    var usingLocal = false
     @objc func load() {
+        if OFFLINE { loadLocal(); return }
+        usingLocal = false
         var url = SITE
         if let code = PAIR, let paired = URL(string: SITE.absoluteString + "#sync=" + code) { url = paired }
-        web.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 30))
+        web.load(URLRequest(url: url, cachePolicy: .reloadRevalidatingCacheData, timeoutInterval: 20))
+    }
+    func loadLocal() {
+        usingLocal = true
+        var url = LOCAL
+        if let code = PAIR, let paired = URL(string: LOCAL.absoluteString + "#sync=" + code) { url = paired }
+        web.load(URLRequest(url: url))
     }
 
     // ── leaving the site opens the browser ──────────────────────────────────
@@ -75,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = action.request.url else { return decisionHandler(.allow) }
-        let ours = url.host == SITE.host || url.scheme == "about" || url.scheme == "data"
+        let ours = url.host == SITE.host || url.scheme == "waww" || url.scheme == "about" || url.scheme == "data"
         if action.navigationType == .linkActivated && !ours {
             NSWorkspace.shared.open(url)
             return decisionHandler(.cancel)
@@ -93,7 +132,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
 
     func showOffline(_ error: Error) {
-        if SELFTEST { print("selftest: FAIL — could not load \(SITE): \(error.localizedDescription)"); exit(1) }
+        if SELFTEST && !OFFLINE { print("selftest: FAIL — could not load \(SITE): \(error.localizedDescription)"); exit(1) }
+        // no connection: open the copy the app carries, unless that is what just failed
+        if !usingLocal && FileManager.default.fileExists(atPath: SITE_DIR.appendingPathComponent("index.html").path) {
+            loadLocal(); return
+        }
         let html = """
         <!doctype html><meta charset=utf-8><style>
         html,body{margin:0;height:100%;background:#07080d;color:#f6f0de;font:600 16px -apple-system,sans-serif;
@@ -178,11 +221,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                     print("selftest: TV up (\(r.count > 1 ? "\(r[1])" : "?"))")
                     self.web.evaluateJavaScript("document.getElementById('surpriseBtn').click()") { _, _ in
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                            self.web.evaluateJavaScript("[document.getElementById('cardTitle').textContent, FILMS.some(f => f.t === document.getElementById('cardTitle').textContent)]") { res, _ in
+                            self.web.evaluateJavaScript("[document.getElementById('cardTitle').textContent, FILMS.some(f => f.t === document.getElementById('cardTitle').textContent), document.getElementById('cardPoster').currentSrc || '', document.getElementById('cardPoster').naturalWidth, location.protocol]") { res, _ in
                                 let p = res as? [Any] ?? []
                                 let title = p.first as? String ?? ""
                                 let real = (p.count > 1 ? p[1] as? Bool : nil) ?? false
+                                let src = p.count > 2 ? (p[2] as? String ?? "") : ""
+                                let w = p.count > 3 ? (p[3] as? Int ?? 0) : 0
+                                print("selftest: running from \(p.count > 4 ? (p[4] as? String ?? "?") : "?") \(self.usingLocal ? "(the copy in the app)" : "(the live site)")")
                                 print("selftest: SURPRISE ME picked \"\(title)\" — \(real ? "a real film" : "NOT a film")")
+                                print("selftest: poster \(src.isEmpty ? "none for this film" : "\(src) — \(w > 0 ? "loaded \(w)px wide" : "NOT loaded")")")
                                 print(real ? "selftest: PASS" : "selftest: FAIL")
                                 exit(real ? 0 : 1)
                             }

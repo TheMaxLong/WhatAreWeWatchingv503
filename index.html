@@ -232,7 +232,7 @@
   body.ch4 .ch3-only, body:not(.ch4) .ch4-only { display: none; }
   body.ch4 .card { display: none; }
   #myListChip .n, #soonMineChip .n { opacity: .8; }
-  .sync-row { display: flex; gap: 8px; align-items: stretch; }
+  .sync-row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
   .sync-row .actor-input { flex: 1 1 auto; }
   .sync-row .actor-input:disabled { opacity: .75; }
   .directory .sync-row .key { border-radius: 3px; background: var(--blue); border: 1px solid rgba(255,255,255,.2); box-shadow: none; color: #eef2ff; flex: 0 0 auto; }
@@ -515,9 +515,10 @@
     </div>
     <div class="group soon-more sync-group">
       <h2 class="plaque">My list sync</h2>
-      <div class="sync-row">
-        <input class="actor-input" id="syncCode" aria-label="Sync code" placeholder="sync code" autocomplete="off" autocapitalize="characters" spellcheck="false">
-        <button class="key" id="syncBtn" type="button">Link</button>
+      <div class="filter-row" id="syncLists"></div>
+      <div class="sync-row" id="syncAddRow" hidden>
+        <input class="actor-input" id="syncNewName" aria-label="New list name" placeholder="name the new list" autocomplete="off" spellcheck="false" maxlength="40">
+        <button class="key" id="syncAddBtn" type="button">Add</button>
       </div>
       <p class="sync-status" id="syncStatus" aria-live="polite"></p>
     </div>
@@ -2032,14 +2033,21 @@ updateCount(false);
 
 const SOON_URL = "https://themaxlong.github.io/WhatsComingSoon/data/upcoming.json";
 const LIST_KEY = "waww.mylist";          // v1: a plain array, read once to migrate
-const ENTRY_KEY = "waww.mylist.v2";      // { id: { t, del, item } } — what syncs
-const SYNC_KEY = "waww.sync";            // { code, at, state }
+const ENTRY_KEY = "waww.mylist.v2";      // { id: { t, del, item } } — Max's list; other lists add ".<id>"
+const SYNC_KEY = "waww.sync";            // { list, at, state }
+const LISTS_KEY = "waww.lists";          // the named lists, cached for offline
+// Every device is on Max's list from the start; other lists are one tap away (owner
+// 2026-12-01: "Max's list… and a list below it that says add new list… no numbers…
+// pretty harmless"). The app key below only keeps stray traffic off the service.
+const APP_KEY = "FAG6-J5V7-AGBV";
+const DEFAULT_LISTS = [{ id: "max", name: "Max's list" }];
 // MY LIST sync (owner 2026-12-01: phone ↔ Mac; "out of whack sometimes… okay").
 // Vercel project waww-sync, source in TheMaxLong/WhatsComingSoon sync/. Local first:
 // a star saves here at once and syncs when the service answers. Calls happen on open,
 // on coming back to the front, on reconnect and after a star — never on a timer
 // (~10/day ≈ 300/month, free on Vercel Hobby).
 const SYNC_URL = "https://waww-sync.vercel.app/api/sync";
+const LISTS_URL = "https://waww-sync.vercel.app/api/lists";
 const PLATFORMS = ["NETFLIX", "PRIME VIDEO", "APPLE TV", "HULU", "DISNEY+", "HBO", "PARAMOUNT+", "PEACOCK", "THEATERS"];
 const PREVIEW_MS = 12000;   // a previewed title holds the tube this long, then the listings return
 
@@ -2050,18 +2058,21 @@ let previewTimer = 0;
 const readJSON = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
 const writeJSON = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* not remembered, still works this visit */ } };
 
-let entries = readJSON(ENTRY_KEY, null);
+let sync = readJSON(SYNC_KEY, {});
+if (!sync.list) sync = { list: "max" };          // older devices (sync codes) land on Max's list
+const entryKey = list => (list === "max" ? ENTRY_KEY : ENTRY_KEY + "." + list);
+let entries = readJSON(entryKey(sync.list), null);
 if (!entries || typeof entries !== "object") {
   entries = {};
   const now = Date.now();
   for (const i of readJSON(LIST_KEY, [])) if (i && i.id) entries[i.id] = { t: now, del: false, item: i };
-  writeJSON(ENTRY_KEY, entries);
+  writeJSON(entryKey(sync.list), entries);
 }
 let myList = [];
 function rebuildList() {
   myList = Object.entries(entries).filter(([, e]) => e && !e.del && e.item).map(([id, e]) => Object.assign({}, e.item, { id }));
 }
-function saveEntries() { writeJSON(ENTRY_KEY, entries); rebuildList(); }
+function saveEntries() { writeJSON(entryKey(sync.list), entries); rebuildList(); }
 rebuildList();
 // same rule as the service (sync/lib/merge.js): newest t wins per id; a removal is an entry
 function mergeEntries(a, b) {
@@ -2144,28 +2155,28 @@ function refreshSaved(items) {
 }
 
 // ── sync ─────────────────────────────────────────────────────────────────────
-let sync = readJSON(SYNC_KEY, {});
+let lists = readJSON(LISTS_KEY, DEFAULT_LISTS);
 let syncing = false, syncAgain = false, syncTimer = 0;
 function afterListChange() {
   refreshListChips();
   if (poolSource) updateCount(false);
   if (currentChannel === 4) renderSoon();
 }
+const post = (url, body) => fetch(url, {
+  method: "POST", cache: "no-store",
+  headers: { "Content-Type": "application/json", "X-Sync-Code": APP_KEY },
+  body: JSON.stringify(body),
+});
 function syncSoon(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms == null ? 800 : ms); }
 async function syncNow() {
-  if (!sync.code) { showSync(); return; }
   if (syncing) { syncAgain = true; return; }
   syncing = true; showSync("Syncing…");
+  const list = sync.list;
   try {
-    const r = await fetch(SYNC_URL, {
-      method: "POST", cache: "no-store",
-      headers: { "Content-Type": "application/json", "X-Sync-Code": sync.code },
-      body: JSON.stringify({ entries }),
-    });
-    if (r.status === 401) sync.state = "badcode";
-    else if (!r.ok) throw new Error("sync " + r.status);
-    else {
-      const d = await r.json();
+    const r = await post(SYNC_URL, { list, entries });
+    if (!r.ok) throw new Error("sync " + r.status);
+    const d = await r.json();
+    if (list === sync.list) {          // still on the same list when the answer came back
       entries = mergeEntries(entries, d.entries); saveEntries();
       sync.state = "ok"; sync.at = Date.now();
       afterListChange();
@@ -2175,34 +2186,59 @@ async function syncNow() {
   syncing = false; showSync();
   if (syncAgain) { syncAgain = false; syncNow(); }
 }
-function showSync(text) {
-  const status = document.getElementById("syncStatus");
-  const input = document.getElementById("syncCode");
-  const btn = document.getElementById("syncBtn");
-  const linked = !!sync.code;
-  input.disabled = linked;
-  if (linked) input.value = sync.code.slice(0, 4) + "-••••-••••";
-  btn.textContent = linked ? "Unpair" : "Link";
-  if (text) { status.textContent = text; return; }
-  const at = sync.at ? new Date(sync.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
-  status.textContent = !linked ? "This device only. Enter the sync code to share my list across devices."
-    : sync.state === "badcode" ? "That code didn't match. Unpair and try again."
-    : sync.state === "offline" ? "Offline. Saved here; syncs when the service answers."
-    : sync.state === "ok" ? "Synced " + at : "Linked";
+async function loadLists(add) {
+  try {
+    const r = await post(LISTS_URL, add ? { add } : {});
+    if (!r.ok) throw new Error("lists " + r.status);
+    const d = await r.json();
+    if (Array.isArray(d.lists) && d.lists.length) { lists = d.lists; writeJSON(LISTS_KEY, lists); }
+    showSync();
+    return d.added || null;
+  } catch (e) { showSync(); return null; }
 }
-function setCode(code) {
-  sync = { code: String(code || "").trim().toUpperCase() };
+function useList(id) {
+  if (id === sync.list) return;
+  sync = { list: id };
   writeJSON(SYNC_KEY, sync);
+  entries = readJSON(entryKey(id), {}) || {};
+  rebuildList(); afterListChange();
   syncNow();
 }
-document.getElementById("syncBtn").addEventListener("click", () => {
-  if (sync.code) { sync = {}; writeJSON(SYNC_KEY, sync); document.getElementById("syncCode").value = ""; showSync(); return; }
-  const v = document.getElementById("syncCode").value.trim();
-  if (v) setCode(v);
+function showSync(text) {
+  const row = document.getElementById("syncLists");
+  row.innerHTML = lists.map(l => `<button class="chip${l.id === sync.list ? " active" : ""}" type="button" data-list="${esc(l.id)}" aria-pressed="${l.id === sync.list}">${esc(l.name)}</button>`).join("")
+    + `<button class="chip" type="button" data-list-add aria-expanded="${!document.getElementById("syncAddRow").hidden}">+ Add new list</button>`;
+  const status = document.getElementById("syncStatus");
+  if (text) { status.textContent = text; return; }
+  const name = (lists.find(l => l.id === sync.list) || { name: "this list" }).name;
+  const at = sync.at ? new Date(sync.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "";
+  status.textContent = sync.state === "offline" ? `Offline. ${name} is saved here and syncs when the service answers.`
+    : sync.state === "ok" ? `${name} · synced ${at}` : name;
+}
+document.getElementById("syncLists").addEventListener("click", e => {
+  const add = e.target.closest("[data-list-add]");
+  if (add) {
+    const rowEl = document.getElementById("syncAddRow");
+    rowEl.hidden = !rowEl.hidden;
+    if (!rowEl.hidden) document.getElementById("syncNewName").focus();
+    showSync(); return;
+  }
+  const b = e.target.closest("[data-list]");
+  if (b) useList(b.dataset.list);
 });
-document.getElementById("syncCode").addEventListener("keydown", e => {
-  if (e.key === "Enter" && !sync.code && e.target.value.trim()) setCode(e.target.value);
-});
+async function addList() {
+  const input = document.getElementById("syncNewName");
+  const name = input.value.trim();
+  if (!name) return;
+  showSync("Making " + name + "…");
+  const id = await loadLists(name);
+  if (!id) { showSync("Could not make the list. Try again when online."); return; }
+  input.value = "";
+  document.getElementById("syncAddRow").hidden = true;
+  useList(id);
+}
+document.getElementById("syncAddBtn").addEventListener("click", addList);
+document.getElementById("syncNewName").addEventListener("keydown", e => { if (e.key === "Enter") addList(); });
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncSoon(0); });
 window.addEventListener("online", () => syncSoon(0));
 
@@ -2213,13 +2249,18 @@ function loadSoon() {
   renderSoon();
   fetch(SOON_URL, { cache: "no-cache" })
     .then(r => { if (!r.ok) throw new Error("listings " + r.status); return r.json(); })
+    .catch(e => {
+      // no connection: the Mac app carries the last listings beside the page (data/upcoming.json)
+      console.warn(e);
+      return fetch("data/upcoming.json").then(r => { if (!r.ok) throw new Error("no saved listings"); soon.saved = true; return r.json(); });
+    })
     .then(d => {
       soon.data = d; soon.state = "ready";
       refreshSaved(d.items); refreshListChips();
       const present = new Set(d.items.map(i => (i.where.startsWith("HBO") ? "HBO" : i.where)));
       document.getElementById("soonWhere").innerHTML = PLATFORMS.filter(p => present.has(p))
         .map(p => `<button class="chip" type="button" data-v="${esc(p)}" aria-pressed="false">${esc(p)}</button>`).join("");
-      document.getElementById("soonAsof").textContent = "Updated " + shortDate(d.asOf) + " · through " + shortDate(d.through);
+      document.getElementById("soonAsof").textContent = (soon.saved ? "Offline copy · " : "") + "Updated " + shortDate(d.asOf) + " · through " + shortDate(d.through);
       renderSoon();
     })
     .catch(e => { console.warn(e); soon.state = "failed"; renderSoon(); });
@@ -2412,11 +2453,9 @@ surprise.addEventListener("click", () => {
 });
 
 refreshListChips();
-// a pairing link (…/#sync=CODE) links this device once, then leaves the address bar
+// an old pairing link (…/#sync=CODE) just leaves the address bar: every device is on Max's list
 if (location.hash.startsWith("#sync=")) {
-  const code = decodeURIComponent(location.hash.slice(6));
   try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* file:// */ }
-  sync = { code: code.trim().toUpperCase() }; writeJSON(SYNC_KEY, sync);
 }
 showSync();
 // the scene script (window.TV) runs after this one: open on CH 04 once it is there
@@ -2424,6 +2463,7 @@ window.addEventListener("DOMContentLoaded", () => {
   if (location.hash === "#ch4") setChannel(4);
   else if (myList.length) loadSoon();   // keep saved dates current for MY LIST
   syncNow();
+  loadLists();
 });
 
 </script>

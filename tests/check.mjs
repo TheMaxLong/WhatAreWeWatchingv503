@@ -86,7 +86,8 @@ try {
   page.on("pageerror", e => errors.push(String(e)));
   // a missing favicon or an unreachable poster is not the page failing; any other 4xx/5xx is
   page.on("response", r => { if (r.status() >= 400 && !/favicon|image\.tmdb\.org/.test(r.url())) errors.push(r.status() + " " + r.url()); });
-  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  // the sync service refuses this test's 127.0.0.1 origin on purpose (the real list stays untouched)
+  page.on("console", m => { if (m.type() === "error" && !/Failed to load resource|waww-sync\.vercel\.app/.test(m.text())) errors.push(m.text()); });
   await page.goto(url, { waitUntil: "load" });
 
   const { sha, count, titles } = await page.evaluate(async () => {
@@ -197,7 +198,9 @@ try {
   ok(/Ann Actor/.test(await page.textContent("#cardCast")), "its sleeve carries the saved details");
   await page.click('#shelf [data-shelf="store"]');
   ok(/films match/.test(await page.textContent("#countLine")), "WHOLE STORE puts the library back");
-  ok(/This device only/i.test(await page.textContent("#syncStatus")), "with no sync code, MY LIST says it stays on this device");
+  ok(/Max's list/.test(await page.textContent("#syncStatus")), "every device starts on Max's list, no code to type");
+  ok((await page.locator("#syncLists [data-list-add]").count()) === 1, "an Add new list option sits under the lists");
+  // (from 127.0.0.1 the sync service refuses the origin, so this test never touches the real list)
   await page.evaluate(() => { localStorage.removeItem("waww.mylist.v2"); localStorage.removeItem("waww.mylist"); });
 
   ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors.join(" | ") : ""));

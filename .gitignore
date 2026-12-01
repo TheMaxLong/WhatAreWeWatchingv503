@@ -3,3 +3,4 @@ node_modules/
 blender/preview-*.png
 _noscene.html
 mac/build/
+mac/offline-cache/

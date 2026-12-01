@@ -24,6 +24,10 @@ for s in 16 32 128 256 512; do
 done
 iconutil -c icns "$SET" -o "$APP/Contents/Resources/AppIcon.icns"
 
+# the offline copy: page, 3D set, fonts, posters, last listings (posters cached in mac/offline-cache/)
+node "$HERE/offline.mjs"
+cp -R "$BUILD/site" "$APP/Contents/Resources/site"
+
 xcrun swiftc -O -framework AppKit -framework WebKit "$HERE/main.swift" -o "$APP/Contents/MacOS/$EXE"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
