@@ -211,6 +211,15 @@ try {
   ok(/films match/.test(await page.textContent("#countLine")), "WHOLE STORE puts the library back");
   ok(/Max's list/.test(await page.textContent("#syncStatus")), "every device starts on Max's list, no code to type");
   ok((await page.locator("#syncLists [data-list-add]").count()) === 1, "an Add new list option sits under the lists");
+  ok(!(await page.isVisible("#syncDeleteBtn")), "Max's list has no delete key");
+  // another list (cached, as if made on another device): it can be deleted, with a second tap
+  await page.evaluate(() => { lists = [{ id: "max", name: "Max's list" }, { id: "test-night", name: "Test night" }]; showSync(); });
+  await page.click('#syncLists [data-list="test-night"]');
+  ok(await page.isVisible("#syncDeleteBtn") && /Delete Test night/.test(await page.textContent("#syncDeleteBtn")), "another list shows DELETE with its name");
+  await page.click("#syncDeleteBtn");
+  ok(/Tap again to delete Test night/.test(await page.textContent("#syncDeleteBtn")), "the first tap only arms it");
+  await page.evaluate(() => listGone("test-night", "is deleted"));   // what the second tap does once the service says yes
+  ok(await page.evaluate(() => sync.list === "max" && !lists.some(l => l.id === "test-night")), "deleting moves this device back to Max's list");
   // (from 127.0.0.1 the sync service refuses the origin, so this test never touches the real list)
   await page.evaluate(() => { localStorage.removeItem("waww.mylist.v2"); localStorage.removeItem("waww.mylist"); });
 

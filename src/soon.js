@@ -183,6 +183,7 @@ async function syncNow() {
   const list = sync.list;
   try {
     const r = await post(SYNC_URL, { list, entries });
+    if (r.status === 410) { syncing = false; listGone(list, "was deleted on another device"); return; }
     if (!r.ok) throw new Error("sync " + r.status);
     const d = await r.json();
     if (list === sync.list) {          // still on the same list when the answer came back
@@ -195,16 +196,48 @@ async function syncNow() {
   syncing = false; showSync();
   if (syncAgain) { syncAgain = false; syncNow(); }
 }
-async function loadLists(add) {
+async function listsCall(body) {
   try {
-    const r = await post(LISTS_URL, add ? { add } : {});
+    const r = await post(LISTS_URL, body || {});
     if (!r.ok) throw new Error("lists " + r.status);
     const d = await r.json();
     if (Array.isArray(d.lists) && d.lists.length) { lists = d.lists; writeJSON(LISTS_KEY, lists); }
-    showSync();
-    return d.added || null;
+    if (!lists.some(l => l.id === sync.list)) listGone(sync.list, "was deleted on another device");
+    else showSync();
+    return d;
   } catch (e) { showSync(); return null; }
 }
+const loadLists = add => listsCall(add ? { add } : {}).then(d => (d && d.added) || null);
+
+// a deleted list: this device goes back to Max's list and forgets its copy
+function listGone(id, why) {
+  const name = (lists.find(l => l.id === id) || { name: "That list" }).name;
+  lists = lists.filter(l => l.id !== id); writeJSON(LISTS_KEY, lists);
+  try { localStorage.removeItem(entryKey(id)); } catch (e) { /* storage blocked */ }
+  if (sync.list === id) useList("max");
+  showSync(`${name} ${why}. Back on Max's list.`);
+}
+
+// DELETE LIST: two taps, so one stray tap never does it
+let deleteArmed = 0;
+document.getElementById("syncDeleteBtn").addEventListener("click", async () => {
+  const id = sync.list;
+  if (id === "max") return;
+  const name = (lists.find(l => l.id === id) || { name: "this list" }).name;
+  const btn = document.getElementById("syncDeleteBtn");
+  if (Date.now() > deleteArmed) {
+    deleteArmed = Date.now() + 4000;
+    btn.textContent = `Tap again to delete ${name}`;
+    btn.classList.add("armed");
+    setTimeout(() => { if (Date.now() >= deleteArmed) showSync(); }, 4100);
+    return;
+  }
+  deleteArmed = 0;
+  showSync("Deleting " + name + "…");
+  const d = await listsCall({ remove: id });
+  if (!d || d.removed !== id) { showSync("Could not delete it. Try again when online."); return; }
+  listGone(id, "is deleted");
+});
 function useList(id) {
   if (id === sync.list) return;
   sync = { list: id };
@@ -217,6 +250,12 @@ function showSync(text) {
   const row = document.getElementById("syncLists");
   row.innerHTML = lists.map(l => `<button class="chip${l.id === sync.list ? " active" : ""}" type="button" data-list="${esc(l.id)}" aria-pressed="${l.id === sync.list}">${esc(l.name)}</button>`).join("")
     + `<button class="chip" type="button" data-list-add aria-expanded="${!document.getElementById("syncAddRow").hidden}">+ Add new list</button>`;
+  const delRow = document.getElementById("syncDeleteRow");
+  const current = lists.find(l => l.id === sync.list);
+  delRow.hidden = sync.list === "max" || !current;
+  const delBtn = document.getElementById("syncDeleteBtn");
+  delBtn.classList.remove("armed");
+  if (current) delBtn.textContent = `Delete ${current.name}`;
   const status = document.getElementById("syncStatus");
   if (text) { status.textContent = text; return; }
   const name = (lists.find(l => l.id === sync.list) || { name: "this list" }).name;

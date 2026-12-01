@@ -240,6 +240,8 @@
   .sync-row { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
   .sync-row .actor-input { flex: 1 1 auto; }
   .sync-row .actor-input:disabled { opacity: .75; }
+  .directory #syncDeleteBtn { background: transparent; border-color: rgba(255,255,255,.35); color: #eef2ff; }
+  .directory #syncDeleteBtn.armed { background: var(--red); border-color: var(--red); color: #fff; }
   .directory .sync-row .key { border-radius: 3px; background: var(--blue); border: 1px solid rgba(255,255,255,.2); box-shadow: none; color: #eef2ff; flex: 0 0 auto; }
   .sync-status { margin-top: 8px; font-weight: 700; font-stretch: 80%; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: rgba(238,242,255,.75); line-height: 1.4; }
 
@@ -523,6 +525,9 @@
       <div class="sync-row" id="syncAddRow" hidden>
         <input class="actor-input" id="syncNewName" aria-label="New list name" placeholder="name the new list" autocomplete="off" spellcheck="false" maxlength="40">
         <button class="key" id="syncAddBtn" type="button">Add</button>
+      </div>
+      <div class="sync-row" id="syncDeleteRow" hidden>
+        <button class="key" id="syncDeleteBtn" type="button">Delete list</button>
       </div>
       <p class="sync-status" id="syncStatus" aria-live="polite"></p>
     </div>
